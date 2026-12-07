@@ -30,12 +30,17 @@ The CLI must support machine-oriented use independently of an interactive screen
 - MUI-010: Adapters MUST make unsupported required interactions explicit rather than pretending to perform them. State and events crossing a process or trust boundary require an independently specified, versioned protocol and backend authentication; an in-process Rust type is not such a protocol.
 - MUI-011: A CLI action maps an explicit identifier to the same selection event used by other adapters. Help does not select or execute an action. Invalid arguments and rejected selections are observable errors.
 - MUI-012: TUI navigation skips disabled choices and never activates one. When the focused choice does not fit on screen, a size-aware renderer must make it visible; a zero-sized area must be safe.
+- MUI-013: A document MAY describe nested groups, text and choices. Widget IDs MUST be non-empty and unique within the document, including across widget kinds; invalid documents MUST be rejected before interaction.
+- MUI-014: Adapters MUST observe document order and preserve the relationship between displayed choices and their stable choice IDs. Projecting a document to a choice interaction MUST preserve enabled states, labels and screen-instance identity.
+- MUI-015: Selecting text or a group is not an action. A document projection MUST NOT execute a domain operation or infer destructive authorization.
 
 ## First vertical slice
 
 The reference interaction lists two labelled read-only choices, one enabled and one disabled. It exposes a stable screen and choice identifier. A valid enabled choice produces an intent; invalid, stale or disabled choices leave state unchanged. A frontend cannot execute the intent by itself.
 
 This slice exercises the shared model and two renderers without disks, credentials, privilege, network, authorization or durable state. The target CLI and TUI implementations should be tested independently against the same behavior; the TUI can initially expose a pure rendering function before an interactive runner exists.
+
+The next slice adds a minimal declarative widget tree: groups contain ordered children, text contributes no action, and choices retain the existing selection semantics. The CLI and TUI project the same document. Styling, reactive state, layout engines, mouse routing and general forms remain outside this slice.
 
 ## Prospective integration
 

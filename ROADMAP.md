@@ -12,7 +12,7 @@
 - Results, structured errors, progress, capabilities and cancellation with backend-specific guarantees.
 - Localisation, accessibility and full-content visibility tests per adapter.
 - Separate adapters for a graphical toolkit and the web; define any network protocol, authentication and CSRF protections before web actions.
-- Prototype a small widget tree and explicit action descriptors informed by the ManyUI.jl design note; validate reusable forms with more than one real consumer.
+- Prototype a small widget tree informed by the ManyUI.jl design note, with CLI/TUI projections; later explore explicit action descriptors and validate reusable forms with more than one real consumer.
 - Versioning, compatibility policy, distribution and licence review of all dependencies and optional adapters.
 
 No destructive operation, real installation, hardware qualification or ISO publication is part of the prototype.
