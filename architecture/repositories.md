@@ -1,0 +1,50 @@
+# Proposed repository layout
+
+Status: planning for the ManyUI-rs umbrella, not an accepted migration of ConsoleHub. This follows the multi-repository preference expressed by the owner on 2026-12-07 and the [convergence analysis](consolehub-convergence.md). Responsibilities and ownership remain subject to coordination with KmsConsole, DesktopApp, ClusterConsole and the Installer coordinator.
+
+## Existing repositories
+
+| Repository | Role | Status |
+|---|---|---|
+| `specification` | Requirements, schemas, compatibility, conformance and roadmap. | Existing; MIT. |
+| `manyui-rs` | Generic MIT widget and interaction toolkit, independent of application sessions and privileged operations. | Existing prototype; currently also contains experimental CLI and TUI renderers and a standalone Installer projection demo. |
+
+## Repositories to prepare the ConsoleHub-shaped work
+
+These are empty repositories to create; their creation does not authorize moving code, retiring ConsoleHub, changing existing pins, or claiming the listed features are implemented. The exact division of code remains to be reviewed before extraction.
+
+| Repository | Intended responsibility | Licence | Planned coordination |
+|---|---|---|---|
+| `core` | Product-independent local UI protocol, session, screen state, message catalogues and engine link. May consume the generic toolkit; no product engine, socket peer policy or auth decision may be delegated to a renderer. | MIT | KmsConsole and Installer coordinator. |
+| `tui` | Terminal frontend: keyboard, VT/serial, 80 × 24 and rendering, using `core` and the toolkit as agreed. | MIT | KmsConsole. |
+| `gui` | Local graphical frontend, direct KMS and desktop, using `core` and a GUI adapter. | GPL-3.0-only under the current Slint/GPL choice. | DesktopApp. |
+| `console` | Local-console application and engine, profiles, orchestration, product authority and privileged-helper ports. | MIT | KmsConsole, with ClusterConsole review. |
+| `nixos` | Optional service/frontend modules, media integration and VM tests. | MIT | KmsConsole and product owners. |
+
+Use the remote pattern `https://github.com/ManyUI-rs/<repository>.git`. Initial development is directly on `main`, as requested for ManyUI-rs; protect and preserve any concurrent work, and do not force-push.
+
+## Later, when a concrete use case is ready
+
+- `cli`: separate CLI adapter or application, if owners decide to extract the prototype and its command contract from `manyui-rs`.
+- `web`: browser adapter with an explicit transport, authentication and authorization design; a browser view is not a trusted backend.
+
+Do not create a repository merely to imply a working feature. Additional adapters may stay in `manyui-rs` until their boundaries, owners and release needs justify extraction.
+
+## Dependency and safety direction
+
+```text
+Installer / product engines        product authority and helpers
+          │                                 ▲
+          ▼                                 │
+       UI core  ◄──── local console engine ──┘
+          │                  │
+          ▼                  ▼
+  generic ManyUI-rs       NixOS integration
+       ▲      ▲
+       │      │
+      TUI    GUI
+```
+
+This is a proposed logical relationship, not a finalized Cargo dependency graph. Applications depend on pinned shared components, never the reverse. Rendering creates no authority: engine and provider validate targets, confirmations, roles and audit. The local console service and its recovery path are application responsibilities; they are not widgets. UI transport and sessions are not to be reimplemented independently in every frontend.
+
+Preserve `installer/1` on the wire and the single engine session. Keep the existing product revisions and their current integrations unchanged until a separately coordinated extraction after 2026-12-10 and Installer UI-010. The ConsoleHub requirement IDs, source revisions, priorities, product cross-references and owner review must be preserved through the migration. See [the full mapping](consolehub-convergence.md).
