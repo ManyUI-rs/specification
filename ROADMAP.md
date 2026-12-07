@@ -1,0 +1,17 @@
+# Roadmap
+
+## Initial prototype
+
+1. MIT interaction core: stable identifiers, read-only view, explicit events and outcomes, no rendering or I/O.
+2. A plain CLI renderer and a Ratatui renderer, checked against the same read-only choice scenario; demonstrate rejected stale and disabled choices.
+3. Evaluate the prototype against one real CLI workflow with its owner; keep domain execution and privilege checks outside the presentation core.
+
+## Follow-up, subject to design and adoption
+
+- Results, structured errors, progress, capabilities and cancellation with backend-specific guarantees.
+- Localisation, accessibility and full-content visibility tests per adapter.
+- Separate adapters for a graphical toolkit and the web; define any network protocol, authentication and CSRF protections before web actions.
+- Investigate reusable forms and navigation only after more than one real consumer validates the abstractions.
+- Versioning, compatibility policy, distribution and licence review of all dependencies and optional adapters.
+
+No destructive operation, real installation, hardware qualification or ISO publication is part of the prototype.

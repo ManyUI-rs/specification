@@ -1,0 +1,40 @@
+# ManyUI-rs: initial draft
+
+Status: proposal, version 0.1. Requirements below guide the prototype; none imply a completed implementation. `MUST` describes the intended contract, not a feature already delivered.
+
+## Goal and boundaries
+
+ManyUI-rs represents interaction state, user intent and outcomes without requiring a terminal, graphical toolkit, browser, async runtime, operating-system privilege or network. A program supplies its domain logic; an adapter renders a view and translates its own inputs into explicit events. Adapters may have different capabilities and licences. The MIT core MUST NOT depend on Slint, Ratatui or a web toolkit.
+
+```text
+ domain / operation backend
+            ↕ intent, result, error, progress
+       interaction model (MIT)
+        ↙      ↓       ↘
+      CLI     TUI     GUI / web
+```
+
+The CLI must support machine-oriented use independently of an interactive screen. A scripted invocation is not evidence that a human saw or confirmed a visual prompt. GUI and web are planned adapters, not implemented backends.
+
+## Interaction contract
+
+- MUI-001: A view MUST identify its screen and expose text and choices in a form adapters can inspect, with stable identifiers distinct from display labels.
+- MUI-002: Events MUST identify the current screen instance and action; screen instance IDs MUST NOT be reused while a stale event can still arrive. Stale events, unknown actions and disabled choices MUST be rejected without advancing state or invoking a backend.
+- MUI-003: Adapters MUST distinguish an invalid event from a valid event whose operation subsequently fails. They MUST NOT silently select a substitute for an invalid choice.
+- MUI-004: A successful choice produces a domain intent. It MUST NOT itself be represented as successful execution of the operation.
+- MUI-005: Result, error and progress are separate concepts. Unknown progress totals and failures MUST be representable without implying success. Concrete encoding and transport remain to be designed.
+- MUI-006: Cancellation, interruption and resumption MUST reflect capabilities the backend actually provides. A request to cancel is not confirmation of cancellation. Unknown status MUST NOT be presented as completion.
+- MUI-007: A destructive operation requires an explicit confirmation bound to the exact operation and targets. The privileged backend independently validates identity, authorization, freshness and confirmation before writing. A UI decision alone grants no privilege.
+- MUI-008: Secrets MUST NOT appear in debug output, logs, command-line arguments or persistence by default. Secret handling and privilege boundaries belong to their dedicated components. The prototype MUST NOT accept secrets.
+- MUI-009: Applications MUST be able to provide localized text; each adapter is responsible for accessible presentation and keyboard operation where applicable. A small display MUST NOT silently hide information required to make a destructive decision.
+- MUI-010: Adapters MUST make unsupported required interactions explicit rather than pretending to perform them. State and events crossing a process or trust boundary require an independently specified, versioned protocol and backend authentication; an in-process Rust type is not such a protocol.
+
+## First vertical slice
+
+The reference interaction lists two labelled read-only choices, one enabled and one disabled. It exposes a stable screen and choice identifier. A valid enabled choice produces an intent; invalid, stale or disabled choices leave state unchanged. A frontend cannot execute the intent by itself.
+
+This slice exercises the shared model and two renderers without disks, credentials, privilege, network, authorization or durable state. The target CLI and TUI implementations should be tested independently against the same behavior; the TUI can initially expose a pure rendering function before an interactive runner exists.
+
+## Prospective integration
+
+KmsConsole local commands and Manager API operations have different transports, credentials and authorization. Integrating either requires a product-owned adapter and stable domain contracts; the current local CLI draft is not assumed to be stable. Installer owns its installation protocol and backend: ManyUI-rs MUST NOT replace their safety decisions. No adopter integration is claimed by this draft.
