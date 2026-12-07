@@ -33,6 +33,10 @@ The CLI must support machine-oriented use independently of an interactive screen
 - MUI-013: A document MAY describe nested groups, text and choices. Widget IDs MUST be non-empty and unique within the document, including across widget kinds; invalid documents MUST be rejected before interaction.
 - MUI-014: Adapters MUST observe document order and preserve the relationship between displayed choices and their stable choice IDs. Projecting a document to a choice interaction MUST preserve enabled states, labels and screen-instance identity.
 - MUI-015: Selecting text or a group is not an action. A document projection MUST NOT execute a domain operation or infer destructive authorization.
+- MUI-016: Read-only fields MUST distinguish a known value from an unknown value and an absent value. Applications provide localized labels for those states; adapters MUST NOT infer missing domain values.
+- MUI-017: A displayed check MUST distinguish passed, failed, skipped and pending. A skipped check is not success. Applications provide localized labels for these states.
+- MUI-018: The exportable view is for public presentation data only. The product adapter MUST exclude secrets, recovery keys shown once and other sensitive content before constructing it, including from debug, logs and history. This does not replace the source product's own secret handling.
+- MUI-019: A product's in-memory adapter MUST NOT open another engine session or replace its execution, confirmation, authorization or privilege boundary. Long content requires wrapping and scrolling, preserving visible focus; until supported, an adapter MUST report inability to display required content rather than claiming conformance.
 
 ## First vertical slice
 
@@ -41,6 +45,8 @@ The reference interaction lists two labelled read-only choices, one enabled and 
 This slice exercises the shared model and two renderers without disks, credentials, privilege, network, authorization or durable state. The target CLI and TUI implementations should be tested independently against the same behavior; the TUI can initially expose a pure rendering function before an interactive runner exists.
 
 The next slice adds a minimal declarative widget tree: groups contain ordered children, text contributes no action, and choices retain the existing selection semantics. The CLI and TUI project the same document. Styling, reactive state, layout engines, mouse routing and general forms remain outside this slice.
+
+A read-only information projection adds labelled fields and check statuses. A consumer owns the mapping from its own typed models, locales and optional data; the model here is not a versioned KmsConsole or Installer protocol. In particular, no recovery key or other secret may be copied into an exportable document.
 
 ## Prospective integration
 
