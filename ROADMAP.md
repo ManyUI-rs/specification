@@ -12,6 +12,7 @@
 - Results, structured errors, progress, capabilities and cancellation with backend-specific guarantees.
 - Read-only public field and check-state projections for local product adapters; preserve absent/unknown data, outcome distinctions, locale and source ordering without embedding product protocols.
 - Support wrapped and scrollable long text without losing keyboard focus before an Installer frontend can adopt the display model.
+- Prototype an in-memory, fail-closed projection from a narrowly supported subset of `installer-frontend::Screen`; the Installer session and protocol remain authoritative. Coordinate any broader integration with the future ConsoleHub work.
 - Localisation, accessibility and full-content visibility tests per adapter.
 - Separate adapters for a graphical toolkit and the web; define any network protocol, authentication and CSRF protections before web actions.
 - Prototype a small widget tree informed by the ManyUI.jl design note, with CLI/TUI projections; later explore explicit action descriptors and validate reusable forms with more than one real consumer.

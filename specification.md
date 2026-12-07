@@ -37,6 +37,7 @@ The CLI must support machine-oriented use independently of an interactive screen
 - MUI-017: A displayed check MUST distinguish passed, failed, skipped and pending. A skipped check is not success. Applications provide localized labels for these states.
 - MUI-018: The exportable view is for public presentation data only. The product adapter MUST exclude secrets, recovery keys shown once and other sensitive content before constructing it, including from debug, logs and history. This does not replace the source product's own secret handling.
 - MUI-019: A product's in-memory adapter MUST NOT open another engine session or replace its execution, confirmation, authorization or privilege boundary. Long content requires wrapping and scrolling, preserving visible focus; until supported, an adapter MUST report inability to display required content rather than claiming conformance.
+- MUI-020: An experimental Installer screen projection MUST reject unsupported interactive screens, plans, sensitive content, QR codes and any screen data it cannot faithfully represent. Refusal MUST be a typed result that does not contain screen data; no partial document may be returned.
 
 ## First vertical slice
 
