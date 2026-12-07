@@ -76,3 +76,5 @@ When web approval is unavailable, the locally qualified hardware-key path and re
 4. Prove wire and frontend compatibility with conformance, secret-redaction, serial/80 × 24, GUI/KMS, keyboard, locale, accessibility and offline tests, plus full installation and first boot in a disposable VM. Real hardware and other platforms require their own qualification.
 5. Implement and qualify the separate console, product authority providers, local administration and recovery in phases. Do not equate a view-rendering prototype with those capabilities.
 6. Only after an explicit replacement decision and reviewed traceability, mark the old specification as replaced. Delete no ConsoleHub repository without the owner's explicit authorization.
+
+At the 2026-12-07 review, the KmsConsole owner also identified uncommitted CIWORK local-command and Nix integration changes, as well as local product pins, to preserve in the future inventory. The reported Manager unit tests do not establish ManyUI integration or VM qualification. Recheck their state with their owner before any migration.
