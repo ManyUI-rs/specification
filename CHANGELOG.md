@@ -4,6 +4,7 @@
 
 ### Added
 
+- Specify grapheme-safe document paging with an always-visible focused choice. Assisted-by: AI.
 - Record the documentation-only roots of the five new component repositories. Assisted-by: AI.
 - Propose a multi-repository layout for the UI core, frontends, local console and NixOS integration. Assisted-by: AI.
 - Draft a multi-repository convergence proposal and requirement map from ConsoleHub 5f6b69e and ClusterConsole bb29c55. Assisted-by: AI.
