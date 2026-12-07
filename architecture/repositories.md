@@ -9,9 +9,9 @@ Status: planning for the ManyUI-rs umbrella, not an accepted migration of Consol
 | `specification` | Requirements, schemas, compatibility, conformance and roadmap. | Existing; MIT. |
 | `manyui-rs` | Generic MIT widget and interaction toolkit, independent of application sessions and privileged operations. | Existing prototype; currently also contains experimental CLI and TUI renderers and a standalone Installer projection demo. |
 
-## Repositories to prepare the ConsoleHub-shaped work
+## Repositories prepared for the ConsoleHub-shaped work
 
-These are empty repositories to create; their creation does not authorize moving code, retiring ConsoleHub, changing existing pins, or claiming the listed features are implemented. The exact division of code remains to be reviewed before extraction.
+These repositories were created and initialized with documentation and licences on 2026-12-07. Their creation does not authorize moving code, retiring ConsoleHub, changing existing pins, or claiming the listed features are implemented. The exact division of code remains to be reviewed before extraction.
 
 | Repository | Intended responsibility | Licence | Planned coordination |
 |---|---|---|---|
@@ -21,7 +21,7 @@ These are empty repositories to create; their creation does not authorize moving
 | `console` | Local-console application and engine, profiles, orchestration, product authority and privileged-helper ports. | MIT | KmsConsole, with ClusterConsole review. |
 | `nixos` | Optional service/frontend modules, media integration and VM tests. | MIT | KmsConsole and product owners. |
 
-Use the remote pattern `https://github.com/ManyUI-rs/<repository>.git`. Initial development is directly on `main`, as requested for ManyUI-rs; protect and preserve any concurrent work, and do not force-push.
+Their current roots are `core` 1e9b16d, `tui` 21681bf, `gui` c8c97ec, `console` 0691bdb and `nixos` 560390d. Use the remote pattern `https://github.com/ManyUI-rs/<repository>.git`. Initial development is directly on `main`, as requested for ManyUI-rs; protect and preserve any concurrent work, and do not force-push.
 
 ## Later, when a concrete use case is ready
 

@@ -17,7 +17,7 @@ the owner prefers the multi-repository separation used by ConsoleHub. If the pro
 | `nixos` | Service and media integration, options and VM tests. | MIT; proposed. |
 | `cli`, `web` | Command and browser projections when their distinct use cases and contracts are specified. | Proposed; no implementation or migration claimed. |
 
-Names and final ownership are **not decided**. These rows do not imply creating repositories now. Existing `manyui-rs` crates remain where they are until owners agree on extraction, pinning and migration; moving them is not required for this study. Product authority providers and privileged helpers remain outside the toolkit and keep their own access control.
+The listed `core`, `tui`, `gui`, `console` and `nixos` repositories have now been created and initialized with documentation only. Final ownership and migration remain **open**. Existing `manyui-rs` crates remain where they are until owners agree on extraction, pinning and migration; moving them is not required for this study. Product authority providers and privileged helpers remain outside the toolkit and keep their own access control.
 
 ## Requirement traceability: proposed destination
 
