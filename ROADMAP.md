@@ -19,3 +19,7 @@
 - Versioning, compatibility policy, distribution and licence review of all dependencies and optional adapters.
 
 No destructive operation, real installation, hardware qualification or ISO publication is part of the prototype.
+
+## Open decision: relationship to ConsoleHub
+
+ConsoleHub and ManyUI-rs overlap in their screen and renderer models. One proposed boundary is ManyUI-rs as an MIT component and rendering layer under the ConsoleHub front end; ConsoleHub would remain responsible for its protocol, sessions, authentication and audit. The products keep their own engines and authorization. This is a proposal, not an accepted dependency or migration. the owner and KmsConsole are to decide the boundary when the ConsoleHub extraction is coordinated after 2026-12-10. Until then, the experiment is limited to fail-closed in-memory projection; do not modify product pins or wire protocols.
