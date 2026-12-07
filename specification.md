@@ -28,6 +28,8 @@ The CLI must support machine-oriented use independently of an interactive screen
 - MUI-008: Secrets MUST NOT appear in debug output, logs, command-line arguments or persistence by default. Secret handling and privilege boundaries belong to their dedicated components. The prototype MUST NOT accept secrets.
 - MUI-009: Applications MUST be able to provide localized text; each adapter is responsible for accessible presentation and keyboard operation where applicable. A small display MUST NOT silently hide information required to make a destructive decision.
 - MUI-010: Adapters MUST make unsupported required interactions explicit rather than pretending to perform them. State and events crossing a process or trust boundary require an independently specified, versioned protocol and backend authentication; an in-process Rust type is not such a protocol.
+- MUI-011: A CLI action maps an explicit identifier to the same selection event used by other adapters. Help does not select or execute an action. Invalid arguments and rejected selections are observable errors.
+- MUI-012: TUI navigation skips disabled choices and never activates one. When the focused choice does not fit on screen, a size-aware renderer must make it visible; a zero-sized area must be safe.
 
 ## First vertical slice
 

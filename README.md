@@ -4,4 +4,6 @@ ManyUI-rs explores a small, MIT-licensed Rust core for describing interactions o
 
 This repository contains a **draft**, not a released protocol or a promise of implementation. See [the specification](specification.md) and [the roadmap](ROADMAP.md). The implementation lives in the separate `manyui-rs` repository.
 
+The [ManyUI.jl design note](architecture/manyui-jl-inspiration.md) records the ideas examined and their intended Rust boundaries.
+
 The first example is deliberately read-only. KmsConsole is a prospective adopter; no KmsConsole integration or deployment-specific configuration is part of this repository.
