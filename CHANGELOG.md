@@ -4,6 +4,7 @@
 
 ### Added
 
+- Draft a multi-repository convergence proposal and requirement map from ConsoleHub 5f6b69e and ClusterConsole bb29c55. Assisted-by: AI.
 - Record the proposed ConsoleHub/ManyUI boundary as an open decision. Assisted-by: AI.
 - Specify fail-closed, in-memory projection of a limited public Installer screen. Assisted-by: AI.
 - Specify public read-only fields and check states for prospective product adapters, without exporting sensitive data. Assisted-by: AI.
