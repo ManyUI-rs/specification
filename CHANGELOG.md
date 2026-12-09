@@ -4,6 +4,7 @@
 
 ### Added
 
+- Record the decision to keep refusing on-screen-only content (recovery keys, QR codes) until an actual Installer frontend adoption. Assisted-by: AI.
 - Widen the experimental Installer projection to every screen kind, display-only, with session-derived focus, complete view for plans and warnings, and continued refusal of on-screen-only content (MUI-020), at the user's request and reviewed by the Installer agent. Assisted-by: AI.
 - Allow printable scroll-only fallbacks for serial consoles and record which Installer screens stay refused, after coordination with the Installer agent. Assisted-by: AI.
 - Specify a toolkit-independent TUI document key controller with distinct cancellation and interruption (MUI-022). Assisted-by: AI.
