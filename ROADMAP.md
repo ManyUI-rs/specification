@@ -11,7 +11,7 @@
 
 - Results, structured errors, progress, capabilities and cancellation with backend-specific guarantees.
 - Read-only public field and check-state projections for local product adapters; preserve absent/unknown data, outcome distinctions, locale and source ordering without embedding product protocols.
-- Prototype wrapped, explicitly paged public documents with a pinned focused choice; validate terminal input, full-width and 80 × 24 behavior before any Installer frontend adoption.
+- Prototype wrapped, explicitly paged public documents with a pinned focused choice; map terminal keys through a toolkit-independent controller (MUI-022); validate full-width, serial-console and 80 × 24 behavior on real terminals before any Installer frontend adoption.
 - Prototype an in-memory, fail-closed projection from a narrowly supported subset of `installer-frontend::Screen`; the Installer session and protocol remain authoritative. Coordinate any broader integration with the future ConsoleHub work.
 - Localisation, accessibility and full-content visibility tests per adapter.
 - Separate adapters for a graphical toolkit and the web; define any network protocol, authentication and CSRF protections before web actions.
