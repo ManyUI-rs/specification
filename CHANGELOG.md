@@ -4,6 +4,7 @@
 
 ### Added
 
+- Allow printable scroll-only fallbacks for serial consoles and record which Installer screens stay refused, after coordination with the Installer agent. Assisted-by: AI.
 - Specify a toolkit-independent TUI document key controller with distinct cancellation and interruption (MUI-022). Assisted-by: AI.
 - Specify grapheme-safe document paging with an always-visible focused choice. Assisted-by: AI.
 - Record the documentation-only roots of the five new component repositories. Assisted-by: AI.
