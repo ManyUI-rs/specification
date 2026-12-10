@@ -4,6 +4,7 @@
 
 ### Added
 
+- Record the 2026-12-10 decision that ManyUI-rs renders all Installer installer views, the agreed step order, the console profile (MUI-023) and a proposed MUI-018 amendment for on-screen-only content pending security review. Assisted-by: AI.
 - Record the decision to keep refusing on-screen-only content (recovery keys, QR codes) until an actual Installer frontend adoption. Assisted-by: AI.
 - Widen the experimental Installer projection to every screen kind, display-only, with session-derived focus, complete view for plans and warnings, and continued refusal of on-screen-only content (MUI-020), at the user's request and reviewed by the Installer agent. Assisted-by: AI.
 - Allow printable scroll-only fallbacks for serial consoles and record which Installer screens stay refused, after coordination with the Installer agent. Assisted-by: AI.

@@ -11,7 +11,7 @@
 
 - Results, structured errors, progress, capabilities and cancellation with backend-specific guarantees.
 - Read-only public field and check-state projections for local product adapters; preserve absent/unknown data, outcome distinctions, locale and source ordering without embedding product protocols.
-- Prototype wrapped, explicitly paged public documents with a pinned focused choice; map terminal keys through a toolkit-independent controller (MUI-022); validate full-width, serial-console, Linux-console-font and 80 × 24 behavior on real terminals before any Installer frontend adoption. The experimental Installer projection now displays every screen kind while the Installer session keeps all input, confirmation and secret handling; on-screen-only content and QR codes remain refused. Decision of 2026-12-09 (the owner): keep refusing recovery keys and QR codes; an on-screen-only content type, which would amend MUI-018, is deferred until ManyUI-rs is actually adopted as an Installer frontend, and then requires a security review and Installer agreement.
+- Prototype wrapped, explicitly paged public documents with a pinned focused choice; map terminal keys through a toolkit-independent controller (MUI-022); validate full-width, serial-console, Linux-console-font and 80 × 24 behavior on real terminals before any Installer frontend adoption. The experimental Installer projection now displays every screen kind while the Installer session keeps all input, confirmation and secret handling; on-screen-only content and QR codes remain refused. Decision of 2026-12-09 (the owner): keep refusing recovery keys and QR codes until adoption as an Installer frontend. Adoption was decided on 2026-12-10; the MUI-018 amendment is now proposed and awaits Installer security review.
 - Prototype an in-memory, fail-closed projection from a narrowly supported subset of `installer-frontend::Screen`; the Installer session and protocol remain authoritative. Coordinate any broader integration with the future ConsoleHub work.
 - Localisation, accessibility and full-content visibility tests per adapter.
 - Separate adapters for a graphical toolkit and the web; define any network protocol, authentication and CSRF protections before web actions.
@@ -19,6 +19,20 @@
 - Versioning, compatibility policy, distribution and licence review of all dependencies and optional adapters.
 
 No destructive operation, real installation, hardware qualification or ISO publication is part of the prototype.
+
+## Decision: ManyUI-rs renders the Installer installer views
+
+On 2026-12-10, the owner decided that ManyUI-rs renders all Installer installer views (CLI, TUI, GUI), as reported by the Installer agent. This settles only the Installer frontends; the wider ConsoleHub convergence and repository ownership remain open. `installer-frontend::Session` remains the only owner of protocol, input, keys, secrets, confirmations and keyboard proof; `installer/1` does not change; each frontend migration passes its owner's gate (TUI: KmsConsole, GUI: DesktopApp, extraction: Installer coordinator).
+
+Agreed order, each behind green gates and Installer review:
+
+1. Console parity with the Installer TUI (MUI-023): transliteration of all drawn text, selection and warnings readable without colour, branding colours mapped to the console, pinned footer, golden 80 x 24 buffers and a conformance replay showing a superset of the Installer TUI's visible text with identical selection.
+2. An interactive example driving a real in-memory Installer session, used as the review harness on `TERM=linux` and `TERM=vt100`.
+3. On-screen-only content for the recovery key and its QR code (proposed MUI-018 amendment), implemented only after Installer security review.
+4. Structured activity and progress widgets, mainly for the GUI.
+5. An ASCII border mode for serial consoles without UTF-8.
+
+Then the Installer TUI migration (KmsConsole), the CLI direction (the owner's decision pending) and a Slint adapter in the GPL `gui` repository before the Installer GUI migration (DesktopApp).
 
 ## Open decision: relationship to ConsoleHub
 
