@@ -29,10 +29,12 @@ Agreed order, each behind green gates and Installer review:
 1. Console parity with the Installer TUI (MUI-023): transliteration of all drawn text, selection and warnings readable without colour, branding colours mapped to the console, pinned footer, golden 80 x 24 buffers and a conformance replay showing a superset of the Installer TUI's visible text with identical selection.
 2. An interactive example driving a real in-memory Installer session, used as the review harness on `TERM=linux` and `TERM=vt100`.
 3. On-screen-only content for the recovery key and its QR code (MUI-018 amendment): approved by Installer and merged in manyui-rs on 2026-12-11. The Installer-side wiring (step 2) is Installer's.
-4. Structured activity and progress widgets, mainly for the GUI.
-5. An ASCII border mode for serial consoles without UTF-8.
+4. Structured activity and progress widgets, mainly for the GUI: progress, steps and elapsed time, merged in manyui-rs (6a6bca8); text renderers draw exactly the Installer text.
+5. An ASCII border mode for serial consoles without UTF-8: merged in manyui-rs.
 
-Then the Installer TUI migration (KmsConsole), the CLI direction (the owner's decision pending) and a Slint adapter in the GPL `gui` repository before the Installer GUI migration (DesktopApp).
+The command line follows from the 2026-12-10 decision: a line-oriented frontend (Installer `cli` kind) built on `manyui-cli`, whose line-to-key mapping Installer approved on 2026-12-11. Typed lines become keys for the Installer session only; a line applies only to the screen it was typed on and is dropped if it was received before that screen was printed; secrets are refused until Installer's console proof (UI-011); a recovery key is printed only on a terminal, after Installer's history warning. Installer will take this frontend into its `installer-manyui` crate once its review is complete.
+
+Then the Installer TUI migration (KmsConsole), the command line's adoption into `installer-manyui` (Installer) and a Slint adapter in the GPL `gui` repository before the Installer GUI migration (DesktopApp).
 
 ## Open decision: relationship to ConsoleHub
 
