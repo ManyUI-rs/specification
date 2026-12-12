@@ -38,7 +38,7 @@ The roadmap kept general forms out until more than one real consumer validated t
 
 ### 4. Outside the model
 
-The machine text console (xterm.js over a WebSocket), the SPICE screen, Swagger UI, sandboxed HTML and SVG previews, WebMCP and the progressive web app are specific to a browser. Proposed: an embedded-surface widget that an adapter implements or refuses fail-closed, as `Slot` is refused where it cannot be kept private; on TUI and CLI the product offers its own alternative (a `.vv` file for remote-viewer, a terminal handed over to the product).
+The machine text console (xterm.js over a WebSocket), the SPICE screen, Swagger UI, sandboxed HTML and SVG previews, WebMCP and the progressive web app are specific to a browser. Proposed: an embedded-surface widget that an adapter implements or refuses fail-closed, as `Slot` is refused where it cannot be kept private; `manyui-cli` and `manyui-tui` refuse it fail-closed and never hand the terminal over to a product; there the product offers its own alternative outside ManyUI-rs (a `.vv` file for remote-viewer, its own command).
 
 ### 5. Adapters and qualification
 
@@ -48,6 +48,18 @@ The machine text console (xterm.js over a WebSocket), the SPICE screen, Swagger 
 - `cli`: for a console, scriptable commands (list, show, act) with JSON output matter more than interactive line mode. AgentConsole already has its own CLI (CLI-001 to CLI-008, `--json` and exit codes); `cli` is not targeted for AgentConsole.
 - About windows are required in every product and front end (AgentConsole WEB-013, also the CLI and TUI `about`), reachable on a phone.
 - Each console's tests (browser end-to-end, phone layout, generated screenshots) must pass again on any ported screen. For AgentConsole, WEB-030 is a requirement at 360 px (no page overflow, 44 px targets, dialogs within the viewport), checked by `check-WEB-030-phone-layout`.
+
+## Conditions from Installer's review (2026-12-12)
+
+Installer has no objection to the direction or the order. Every later branch inherits these conditions:
+
+1. Transport stays out of what Installer links. Network, session, token or CSRF code for G1 lives in separate crates or adapters, never in the dependency tree of `manyui-core`, `manyui-cli` or `manyui-tui`, not even behind a default feature (Installer media are offline; its LIC-004 and ENG-001 dependency checks). `manyui-document/1` and `manyui-intent/1` are versioned on their own, independently of `installer/1`.
+2. Everything is opt-in: navigation (G2), subscriptions and partial updates (G3) and action descriptors (G4). A document that uses none of them keeps today's model, in which the host decides what follows and MUI-027 revisions are unchanged; its construction, equality, `Debug`, screen ID and line and TUI output stay byte-identical.
+3. `Widget` stays exhaustive; an adapter without a widget refuses it explicitly, naming no content (MUI-010).
+4. Input stays with the product. Before any secret field exists in ManyUI-rs, its rules are specified: no echo, no history, cleared buffers of exact capacity, no `Display`, `Debug` or serialisation. A secret never enters a public `Document` (MUI-018).
+5. A public QR widget carries public content only, such as an About window's address. On-screen-only content, such as Installer's recovery key, still goes through `Slot` and its on-screen matrix, never a public widget.
+6. Links and Markdown have no raw HTML; in TUI and line mode a link is text, never an action the adapter opens itself. Embedded surfaces are refused by `manyui-cli` and `manyui-tui`.
+7. Each step goes on a branch with a changelog entry for every drawing or validation change; Installer reviews anything touching `manyui-core`, `manyui-cli` or `manyui-tui`, and the G1 transport specification.
 
 ## Proposed order
 
