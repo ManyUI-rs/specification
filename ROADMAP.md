@@ -47,6 +47,15 @@ On 2026-12-12, the owner decided that the standalone DiskMap app (CLI, TUI and G
 
 Licences stay as intended: MIT ManyUI crates; GPL-3.0-only `gui`; DiskMap core and TUI Apache-2.0 and a GPL `diskmap-gui`, subject to the licence review before any release.
 
+## Browser adapters
+
+On 2026-12-12 the owner asked for `web` and `webterminal`, with the ClusterConsole console's treemaps as the first use. `webterminal` is a console-style renderer local to the page. Proposed order, after the core types for `Tree`, `Table` and `Tiles`:
+
+1. Specification draft (MUI-032 to MUI-036) and the `manyui-document/1` JSON encoding of public documents, reviewed by ClusterConsole and DiskMap.
+2. `manyui-core` and the document controller built for wasm32, with a validating entry point.
+3. `web`: an embeddable component drawing `Tiles` and its equivalent, keyboard and touch. ClusterConsole keeps its current treemap until this can replace it.
+4. `webterminal`: `manyui-tui` over an in-memory buffer drawn as a cell grid, with buffer parity tests.
+
 ## Open decision: relationship to ConsoleHub
 
 ConsoleHub and ManyUI-rs overlap in their screen and renderer models. the owner is considering a single ManyUI-rs umbrella, retaining ConsoleHub’s separation into several repositories. The [convergence proposal](architecture/consolehub-convergence.md) records both the wider responsibilities and the source requirement IDs. This is an open decision, not an accepted migration: product engines, sessions, protocols, authorization and audit remain with their current owners. the owner and the owners are to decide before extraction after 2026-12-10. Until then, experiments are limited to fail-closed in-memory projection; do not modify product pins or wire protocols.
