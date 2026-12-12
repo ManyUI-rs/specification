@@ -45,6 +45,8 @@ On 2026-12-12, the owner decided that the standalone DiskMap app (CLI, TUI and G
 3. `Tiles` in the TUI, with spatial navigation.
 4. The GUI in `manyui-slint` with DesktopApp: keyboard through the same controller, pointer hit-testing, host-supplied theme colours.
 
+GUI progress (2026-12-12): DesktopApp could not take step 4, so ManyUI-rs does it, with DesktopApp and Installer reviewing (branch `gui-collections-tree`): trees and tables are drawn, tiles still refused; then tiles (keyboard and assistive technology), then desktop theme colours. Agreed with Installer: a focused choice or row is acted on only after a `show` that returned `Ok`, while `Surface::focus_in_view` holds (not withheld, not under About, not paged away). Follow-up, for choices and rows alike: `Ok` means the window holds the screen, not that a frame was presented, so an Enter queued in the same event-loop turn could precede the frame; where the backend supports it, tie `shown` to Slint's after-rendering notification (`Window::set_rendering_notifier`, `RenderingState::AfterRendering`) and keep the current rule as the fallback. The Installer GUI takes this branch only once `installer-manyui` is on the same `manyui-core` revision.
+
 Licences stay as intended: MIT ManyUI crates; GPL-3.0-only `gui`; DiskMap core and TUI Apache-2.0 and a GPL `diskmap-gui`, subject to the licence review before any release.
 
 ## Browser adapters
