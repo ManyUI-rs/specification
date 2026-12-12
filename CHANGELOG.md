@@ -4,6 +4,7 @@
 
 ### Added
 
+- MUI-029 and MUI-031 from the `tiles-tui` reviews: the selected tile is identifiable on the same screen, its label and detail shown elsewhere when not drawn whole in it (Installer); tiles clipped to their frame's inner area, and separators between neighbouring files of one tone (DiskMap); MUI-031's confirmation of a destructive activation covers tiles. Assisted-by: AI.
 - MUI-031 reworded from Installer's review: a cut focused row is shown whole within three lines or a third of the height, else by its number and end; a host whose activation is destructive or irreversible SHALL confirm on a screen showing the item's whole identity before acting. Assisted-by: AI.
 - MUI-031: rows fitted to a width in a TUI (cut name, columns dropped and counted), and a cut focused row shown whole on the same screen (asked by DiskMap, conditions from Installer). Assisted-by: AI.
 - MUI-022: keys for trees and tables in a TUI (Tab between zones, Left/Right in trees, `s`/`S` to sort). Assisted-by: AI.
