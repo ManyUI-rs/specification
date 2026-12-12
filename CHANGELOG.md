@@ -4,6 +4,7 @@
 
 ### Added
 
+- MUI-022: keys for trees and tables in a TUI (Tab between zones, Left/Right in trees, `s`/`S` to sort). Assisted-by: AI.
 - MUI-024 and MUI-029 from Installer's review of the controller: activation only on a focus drawn and in view, never on focus moved by a revision or an undrawn key; no parent at depth 0. Assisted-by: AI.
 - MUI-024, MUI-027 and MUI-029 from the stage 2b controller review (DiskMap, ClusterConsole): a host-set `focused` on `Tree` and `Table`, a `parent` intent, focus after `need` found by absolute position, selects on focus that adapters may coalesce, none on hover, arrows that never zoom. Assisted-by: AI.
 - MUI-034: a non-empty `Tiles` fallback is the drawing's accessible description in `web`, pointing to the equivalent; an empty one adds none (agreed with ClusterConsole). Assisted-by: AI.
