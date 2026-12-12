@@ -36,6 +36,17 @@ The command line follows from the 2026-12-10 decision: a line-oriented frontend 
 
 Then the Installer TUI migration (KmsConsole), the command line's adoption into `installer-manyui` (Installer) and a Slint adapter in the GPL `gui` repository before the Installer GUI migration (DesktopApp).
 
+## DiskMap: second consumer
+
+On 2026-12-12, the owner decided that the standalone DiskMap app (CLI, TUI and GUI on NixOS) is built by extending ManyUI-rs, and that windowing is part of the first cut. Proposed order, each on a branch, with DiskMap's review and Installer's review for anything in `manyui-core` or `manyui-cli`; the Installer track keeps priority:
+
+1. Specification draft: `Tree`, `Table`, windowing, revisions, `Tiles` and tones (MUI-024 to MUI-031).
+2. Core types and validation, CLI and TUI renderers for `Tree` and `Table`, revisions and windowing in the document controller.
+3. `Tiles` in the TUI, with spatial navigation.
+4. The GUI in `manyui-slint` with DesktopApp: keyboard through the same controller, pointer hit-testing, host-supplied theme colours.
+
+Licences stay as intended: MIT ManyUI crates; GPL-3.0-only `gui`; DiskMap core and TUI Apache-2.0 and a GPL `diskmap-gui`, subject to the licence review before any release.
+
 ## Open decision: relationship to ConsoleHub
 
 ConsoleHub and ManyUI-rs overlap in their screen and renderer models. the owner is considering a single ManyUI-rs umbrella, retaining ConsoleHub’s separation into several repositories. The [convergence proposal](architecture/consolehub-convergence.md) records both the wider responsibilities and the source requirement IDs. This is an open decision, not an accepted migration: product engines, sessions, protocols, authorization and audit remain with their current owners. the owner and the owners are to decide before extraction after 2026-12-10. Until then, experiments are limited to fail-closed in-memory projection; do not modify product pins or wire protocols.

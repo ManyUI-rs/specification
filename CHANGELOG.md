@@ -4,6 +4,7 @@
 
 ### Added
 
+- Draft MUI-024 to MUI-031 for DiskMap, the second consumer (decision of 2026-12-12): `Tree`, `Table`, windowing with exact totals and `need` intents, revisions with stale-intent rejection, `Tiles` with integer coordinates and a mandatory accessible equivalent, semantic tones and line-mode rendering; record the DiskMap track in the roadmap. For review by DiskMap and Installer. Assisted-by: AI.
 - MUI-018 amendment: approved by Installer and implemented (2026-12-11); a refused screen forwards only cancellation. Assisted-by: AI.
 - MUI-018 amendment: record Installer's 2026-12-11 design approval (slot placeholder in a public document, content in a separate private view), slot-ID-only errors, exact-capacity buffers, zeroized renderer copies, full redraw after clearing, and the product's history warning before the slot. Assisted-by: AI.
 - Record the 2026-12-10 decision that ManyUI-rs renders all Installer installer views, the agreed step order, the console profile (MUI-023) and a proposed MUI-018 amendment for on-screen-only content pending security review. Assisted-by: AI.
