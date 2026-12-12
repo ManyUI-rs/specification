@@ -58,7 +58,7 @@ On 2026-12-12 the owner asked for `web` and `webterminal`, with the ClusterConso
 
 ## Proposal: product consoles
 
-On 2026-12-12 the owner asked what ManyUI-rs lacks to carry the whole AgentConsole and ClusterConsole consoles to CLI, TUI, GUI, web and webterminal. The [gap analysis](architecture/product-consoles.md) is a draft for review by ClusterConsole, AgentConsole and Installer, not a decision: remote transport and authentication (blocked by MUI-010), multi-screen navigation, live documents, action descriptors, forms, charts and rich text, and an embedded surface for what stays browser-specific. The consoles keep their own requirements and stack; nothing is ported before the ConsoleHub decision and a transport specification.
+On 2026-12-12 the owner asked what ManyUI-rs lacks to carry the whole AgentConsole and ClusterConsole consoles to CLI, TUI, GUI, web and webterminal. The [gap analysis](architecture/product-consoles.md), reviewed by AgentConsole, ClusterConsole and Installer, is not a decision: remote transport and authentication (blocked by MUI-010), multi-screen navigation, live documents, action descriptors, forms, charts and rich text, and an embedded surface for what stays browser-specific. The consoles keep their own requirements and stack; nothing is ported before the ConsoleHub decision and a transport specification.
 
 ## Open decision: relationship to ConsoleHub
 

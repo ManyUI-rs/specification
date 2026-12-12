@@ -1,6 +1,6 @@
 # Proposal: AgentConsole and ClusterConsole consoles through ManyUI-rs
 
-Status: **draft for review**. This is a gap analysis, not a decision, a migration or a change to either console. the owner asked on 2026-12-12 what ManyUI-rs lacks to carry the whole AgentConsole and ClusterConsole consoles to every front end: CLI, TUI, GUI, web and webterminal. Sources read: AgentConsole `e17a473` (`docs/WEBUI.md`, `web/src`) and clusterconsole-console `22c285c` (`docs/*`, `src/App.tsx`, `src/components`, `src/pages`). Their own requirements (WEB-0xx, CONSOLE-0xx, DOC-0xx) stay authoritative and owned by their products.
+Status: **draft, reviewed by AgentConsole, ClusterConsole and Installer on 2026-12-12**. This is a gap analysis, not a decision, a migration or a change to either console. the owner asked on 2026-12-12 what ManyUI-rs lacks to carry the whole AgentConsole and ClusterConsole consoles to every front end: CLI, TUI, GUI, web and webterminal. Sources read: AgentConsole `e17a473` (`docs/WEBUI.md`, `web/src`) and clusterconsole-console `22c285c` (`docs/*`, `src/App.tsx`, `src/components`, `src/pages`). Their own requirements (WEB-0xx, CONSOLE-0xx, DOC-0xx) stay authoritative and owned by their products.
 
 ## Where ManyUI-rs stands
 
