@@ -26,7 +26,7 @@ Their current roots are `core` 1e9b16d, `tui` 21681bf, `gui` c8c97ec, `console` 
 ## Later, when a concrete use case is ready
 
 - `cli`: separate CLI adapter or application, if owners decide to extract the prototype and its command contract from `manyui-rs`.
-- `web`: graphical browser adapter (MUI-032 to MUI-036). The repository was created empty on 2026-12-12 for the ClusterConsole console's treemaps. It runs in the page with no network access; any remote use needs an explicit transport, authentication and authorization design first, since a browser view is not a trusted backend.
+- `web`: graphical browser adapter (MUI-032 to MUI-037). The repository was created empty on 2026-12-12 for the ClusterConsole console's treemaps. It runs in the page with no network access; any remote use needs an explicit transport, authentication and authorization design first, since a browser view is not a trusted backend.
 - `webterminal`: console-style browser renderer (MUI-035), created empty on 2026-12-12. It is local to the page, not remote access to a terminal.
 
 Do not create a repository merely to imply a working feature. Additional adapters may stay in `manyui-rs` until their boundaries, owners and release needs justify extraction.
