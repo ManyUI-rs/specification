@@ -84,6 +84,8 @@ Status: approved by ClusterConsole and DiskMap on 2026-12-12; not implemented. O
   - Pointer and touch input:
     - a click or tap selects;
     - a double click, a double tap or Enter activates (zoom in);
+    - a host MAY choose single-click activation for tiles (the owner's decision of 2026-12-12, for the ClusterConsole console, whose treemap opens a directory on one click): a click or tap then selects and, once the selection is drawn, activates (MUI-029), and the later clicks of a double click add nothing. Rows still need a double click or Enter. The default stays double click, and the TUI is unchanged;
+    - in a tree, a click on a row's expander selects the row and toggles it, as Left or Right would;
     - spreading two fingers or Ctrl+wheel up activates (zoom in), and pinching or Ctrl+wheel down goes back.
     - A gesture first selects the tile under its centre (or under the pointer, for the wheel), then acts; Enter and a double click act on the selected tile.
     - The component takes Ctrl+wheel, and stops the browser from handling it, only while the pointer is over the tiles, so that page zoom keeps working everywhere else (WCAG 1.4.4).

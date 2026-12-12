@@ -4,6 +4,7 @@
 
 ### Added
 
+- MUI-034: a host may choose single-click activation for tiles (the owner's decision, relayed by ClusterConsole), still only once the selection is drawn; a click on a tree row's expander toggles it. Assisted-by: AI.
 - MUI-029: a pointer selects the item found under it in what was drawn, never in a newer document (Installer's review of pointer focus). Assisted-by: AI.
 - MUI-030 and MUI-034: twelve tone categories instead of nine, so that the ClusterConsole console's content kinds (CONSOLE-036) need not be merged; the console palette still has twelve distinct colours beside black, warning red, light red and neutral grey (asked by ClusterConsole). On a terminal with 8 background colours categories may share a colour, so a tone never carries a meaning only colour gives, nor one that matters for safety (Installer's review). Assisted-by: AI.
 - MUI-029 and MUI-031 from the `tiles-tui` reviews: the selected tile is identifiable on the same screen, its label and detail shown elsewhere when not drawn whole in it (Installer); tiles clipped to their frame's inner area, and separators between neighbouring files of one tone (DiskMap); MUI-031's confirmation of a destructive activation covers tiles. Assisted-by: AI.
