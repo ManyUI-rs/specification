@@ -40,7 +40,7 @@ Then the Installer TUI migration (KmsConsole), the command line's adoption into 
 
 On 2026-12-12, the owner decided that the standalone DiskMap app (CLI, TUI and GUI on NixOS) is built by extending ManyUI-rs, and that windowing is part of the first cut. Proposed order, each on a branch, with DiskMap's review and Installer's review for anything in `manyui-core` or `manyui-cli`; the Installer track keeps priority:
 
-1. Specification draft: `Tree`, `Table`, windowing, revisions, `Tiles` and tones (MUI-024 to MUI-031).
+1. Specification: `Tree`, `Table`, windowing, revisions, `Tiles` and tones (MUI-024 to MUI-031), approved by DiskMap and Installer on 2026-12-12.
 2. Core types and validation, CLI and TUI renderers for `Tree` and `Table`, revisions and windowing in the document controller.
 3. `Tiles` in the TUI, with spatial navigation.
 4. The GUI in `manyui-slint` with DesktopApp: keyboard through the same controller, pointer hit-testing, host-supplied theme colours.
