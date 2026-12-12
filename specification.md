@@ -79,7 +79,7 @@ Status: approved by ClusterConsole and DiskMap on 2026-12-12; not implemented. O
   - It is an embeddable component sized by its container. It reports its content size in CSS pixels and the device pixel ratio to a host callback when mounted and on every resize, since the host's geometry depends on them; until the host sends a document for the new size, the current one is drawn scaled.
   - Tones (MUI-030) come from CSS custom properties `--manyui-tone-category-0` to `--manyui-tone-category-8`, `--manyui-tone-neutral` and `--manyui-tone-warning`.
   - All text, including formatted sizes, comes from the host.
-  - `Tiles` are drawn as SVG or on a canvas, with their equivalent present in the DOM as an accessible tree or grid (ARIA).
+  - `Tiles` are drawn as SVG or on a canvas, with their equivalent present in the DOM as an accessible tree or grid (ARIA). A non-empty `fallback` (MUI-028) is the drawing's accessible description and points to the equivalent, where the items stay reachable; an empty one adds no description.
   - Keys go through the controller (MUI-022, MUI-029).
   - Pointer and touch input:
     - a click or tap selects;
