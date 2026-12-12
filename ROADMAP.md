@@ -51,7 +51,7 @@ Licences stay as intended: MIT ManyUI crates; GPL-3.0-only `gui`; DiskMap core a
 
 On 2026-12-12 the owner asked for `web` and `webterminal`, with the ClusterConsole console's treemaps as the first use. `webterminal` is a console-style renderer local to the page. Proposed order, after the core types for `Tree`, `Table` and `Tiles`:
 
-1. Specification draft (MUI-032 to MUI-037) and the `manyui-document/1` JSON encoding of public documents, reviewed by ClusterConsole and DiskMap.
+1. Specification (MUI-032 to MUI-037), approved by ClusterConsole and DiskMap on 2026-12-12, then the `manyui-document/1` JSON encoding of public documents and its JSON Schema.
 2. `manyui-core` and the document controller built for wasm32, with a validating entry point.
 3. `web`: an embeddable component drawing `Tiles` and its equivalent, keyboard and touch. ClusterConsole keeps its current treemap until this can replace it.
 4. `webterminal`: `manyui-tui` over an in-memory buffer drawn as a cell grid, with buffer parity tests.
