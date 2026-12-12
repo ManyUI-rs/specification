@@ -19,8 +19,11 @@ The consoles are remote single-page applications. ClusterConsole has about 40 ro
 | G3 Live documents | Polling every few seconds or server-sent events, resumption after disconnection (AgentConsole WEB-009) | Revisions and stale-intent rejection (MUI-027), no subscription or partial update |
 | G4 Action descriptors | Named actions per screen and per row, confirmation of destructive ones with full identity, dialogs, an overflow Actions menu (CONSOLE-028), approval signed with a passkey (AgentConsole AUTH-014) | Choices and collection intents; MUI-031 confirmation left to the host |
 | G5 Ownership | Where a console engine lives | Open ConsoleHub decision; `console` is documentation only |
+| G6 Trusted and untrusted content | Fields rendered only from the product's canonical record (AgentConsole AUTH-015, WEB-006), with any engine- or worker-supplied description shown apart and labelled unverified; engine output, run logs, notes and reviewers' text as inert data (AgentConsole CLI-007, API-013, CTX-004, WEB-008) | Public text only, no notion of provenance |
 
-Proposed direction for G1, to be specified before any code: the product's server builds `manyui-document/1` per screen and accepts `manyui-intent/1`; the browser adapter only renders. Authentication, authorization and audit stay with the product; ManyUI-rs carries no credential and decides nothing. Ceremonies with no terminal equivalent (WebAuthn) stay in the browser, and other front ends use the product's token path.
+For G6, a server-built document must mark which content is canonical and which is untrusted, and every adapter must keep them visibly apart and labelled. Untrusted text has its control and bidirectional characters escaped, never becomes an action or a link outside an allowlist, and in `manyui-tui` and `webterminal` can never inject a terminal escape sequence. This is a widget contract, specified with G1.
+
+Proposed direction for G1, to be specified before any code: the product's server builds `manyui-document/1` per screen and accepts `manyui-intent/1`; the browser adapter only renders. Authentication, authorization and audit stay with the product; ManyUI-rs carries no credential and decides nothing. Ceremonies with no terminal equivalent (WebAuthn) stay in the browser, and other front ends use the product's token path. AgentConsole's review (2026-12-12): nothing that signs or decides becomes a document intent; the passkey approval stays a browser flow in the product's own code. Documents and adapters must fit a strict content-security policy (no inline script or style) and a product that authenticates before parsing any request (AgentConsole COMPLY-010).
 
 ### 2. Input (forms)
 
@@ -42,15 +45,16 @@ The machine text console (xterm.js over a WebSocket), the SPICE screen, Swagger 
 - `gui` still refuses `Tree`, `Table` and `Tiles`; every widget above must exist in five adapters or be refused explicitly.
 - `web`: packaging (MUI-036) is not done; responsive layout (640 and 960 px, 44 px touch targets) is needed for AgentConsole's phone audit.
 - `webterminal`: local, blocked by G1 like `web`.
-- `cli`: for a console, scriptable commands (list, show, act) with JSON output matter more than interactive line mode.
-- Each console's tests (browser end-to-end, phone audit, generated screenshots) must pass again on any ported screen.
+- `cli`: for a console, scriptable commands (list, show, act) with JSON output matter more than interactive line mode. AgentConsole already has its own CLI (CLI-001 to CLI-008, `--json` and exit codes); `cli` is not targeted for AgentConsole.
+- About windows are required in every product and front end (AgentConsole WEB-013, also the CLI and TUI `about`), reachable on a phone.
+- Each console's tests (browser end-to-end, phone layout, generated screenshots) must pass again on any ported screen. For AgentConsole, WEB-030 is a requirement at 360 px (no page overflow, 44 px targets, dialogs within the viewport), checked by `check-WEB-030-phone-layout`.
 
 ## Proposed order
 
-1. ConsoleHub decision (G5), then a transport and authentication specification lifting MUI-010 for product servers (G1), reviewed by ClusterConsole, AgentConsole and Installer.
-2. Navigation, action descriptors with confirmation, links, safe Markdown, badges, table filter and paging (G2, G4, part of 3): enough for most read-only list and detail screens.
+1. ConsoleHub decision (G5), then a transport and authentication specification lifting MUI-010 for product servers (G1), with trusted and untrusted content (G6), reviewed by ClusterConsole, AgentConsole and Installer.
+2. Navigation, action descriptors with confirmation, links, safe Markdown, badges, table filter and paging (G2, G4, part of 3): enough for most read-only list and detail screens. AgentConsole's proposed first candidate is its mission list: read-only, filtered and paged, cards on a phone, no secret or decision, and existing phone and end-to-end tests to compare against; not the mission page or approvals.
 3. Forms (2), validated on both consoles.
 4. Live documents (G3), then charts.
 5. Embedded surfaces for what stays browser-specific (4).
 
-Until then a hybrid path costs nothing to either console: they stay in React and embed ManyUI-rs components where one fits, as ClusterConsole does for its treemaps (MUI-032). Each step goes on a branch; changes to `manyui-core`, `manyui-cli` or TUI behaviour wait for Installer's review and keep its line and TUI goldens unchanged.
+AgentConsole accepts server-built documents in principle for read-mostly screens once G1 and G6 are specified and reviewed, and prefers the hybrid path until then. Until then a hybrid path costs nothing to either console: they stay in React and embed ManyUI-rs components where one fits, as ClusterConsole does for its treemaps (MUI-032). Each step goes on a branch; changes to `manyui-core`, `manyui-cli` or TUI behaviour wait for Installer's review and keep its line and TUI goldens unchanged.
