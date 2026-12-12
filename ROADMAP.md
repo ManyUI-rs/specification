@@ -56,6 +56,10 @@ On 2026-12-12 the owner asked for `web` and `webterminal`, with the ClusterConso
 3. `web`: an embeddable component drawing `Tiles` and its equivalent, keyboard and touch. ClusterConsole keeps its current treemap until this can replace it.
 4. `webterminal`: `manyui-tui` over an in-memory buffer drawn as a cell grid, with buffer parity tests.
 
+## Proposal: product consoles
+
+On 2026-12-12 the owner asked what ManyUI-rs lacks to carry the whole AgentConsole and ClusterConsole consoles to CLI, TUI, GUI, web and webterminal. The [gap analysis](architecture/product-consoles.md) is a draft for review by ClusterConsole, AgentConsole and Installer, not a decision: remote transport and authentication (blocked by MUI-010), multi-screen navigation, live documents, action descriptors, forms, charts and rich text, and an embedded surface for what stays browser-specific. The consoles keep their own requirements and stack; nothing is ported before the ConsoleHub decision and a transport specification.
+
 ## Open decision: relationship to ConsoleHub
 
 ConsoleHub and ManyUI-rs overlap in their screen and renderer models. the owner is considering a single ManyUI-rs umbrella, retaining ConsoleHub’s separation into several repositories. The [convergence proposal](architecture/consolehub-convergence.md) records both the wider responsibilities and the source requirement IDs. This is an open decision, not an accepted migration: product engines, sessions, protocols, authorization and audit remain with their current owners. the owner and the owners are to decide before extraction after 2026-12-10. Until then, experiments are limited to fail-closed in-memory projection; do not modify product pins or wire protocols.
