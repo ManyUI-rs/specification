@@ -4,6 +4,7 @@
 
 ### Added
 
+- Roadmap: GUI step 4 done in `gui` main `daba4c9` (trees, tables, tiles, themes), reviewed by Installer and checked by DesktopApp. Assisted-by: AI.
 - Roadmap: GUI step 4 progress, the agreed rule for acting on a drawn focus in `manyui-slint`, and the follow-up tying it to the renderer's after-rendering notification (asked by Installer). Assisted-by: AI.
 - Draft gap analysis for carrying the AgentConsole and ClusterConsole consoles through ManyUI-rs to every front end (asked by the owner on 2026-12-12), with the reviews of AgentConsole (trusted and untrusted content, first screen), ClusterConsole (second-person approval, streamed uploads, per-caller documents built outside clusterd, first screen) and Installer (conditions: transport outside its dependency tree, opt-in extensions with byte-identical output, control characters still refused by default). Assisted-by: AI.
 - MUI-022 and MUI-035: a key the person did not mean for the screen never activates. Input-method composition keys are ignored, and an auto-repeated activation key is ignored, so a held Enter cannot activate the next screen (Installer's review of webterminal). Assisted-by: AI.
