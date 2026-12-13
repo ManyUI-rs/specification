@@ -1,6 +1,11 @@
 # Design: whole product consoles through ManyUI-rs, on computer and phone
 
-Status: **draft for review** by ClusterConsole, AgentConsole and Installer. Installer approved the direction on 2026-12-13, with its points folded in (opt-in layout, history outside the renderers, path checks, defaults of provenance marks, no secret in documents). ClusterConsole gave the facts used in MUI-041 and MUI-042, and leaves ownership, order and size budget to the owner. AgentConsole confirmed itself as a consumer (its WEB-031). It records two decisions by the owner, made on 2026-12-13 in answer to the [gap analysis](product-consoles.md):
+Status: **reviewed**: approved by Installer and AgentConsole on 2026-12-13; not implemented. Installer approved the direction on 2026-12-13, with its points folded in (opt-in layout, history outside the renderers, path checks, defaults of provenance marks, no secret in documents). ClusterConsole gave the facts used in MUI-041 and MUI-042, and leaves ownership, order and size budget to the owner. AgentConsole confirmed itself as a consumer (its WEB-031), prefers the client-side engine, and its conditions are folded in: native token handling (CLI-004), passkey grants handed to the browser (AUTH-014), complete canonical approval views (WEB-006, AUTH-015), inert previews (WEB-008), rate limits and cursors (WEB-009). Its engine is `crates/console-engine` in AgentConsole.
+
+the owner's decisions of 2026-12-13 for ClusterConsole:
+- the engine is a crate in the `clusterconsole-console` repository, owned by ClusterConsole;
+- the order is the node list, a node's page, then Events, then the other pages one by one;
+- the engine's WebAssembly module has a budget of 512 KiB compressed. It records two decisions by the owner, made on 2026-12-13 in answer to the [gap analysis](product-consoles.md):
 
 - The ClusterConsole console is carried whole through ManyUI-rs (the ConsoleHub direction), not only its treemap.
 - ManyUI-rs must serve a computer and a phone alike.
@@ -9,7 +14,7 @@ This document answers G1 (transport and authentication), G5 (where a console eng
 
 ## Decision proposed: a sans-IO console engine in every front end
 
-A product's console becomes a **console engine**: a Rust library, owned by the product (for ClusterConsole, next to `clusterconsole-console`), that:
+A product's console becomes a **console engine**: a Rust library, owned by the product (ClusterConsole: a crate in `clusterconsole-console`; AgentConsole: `crates/console-engine`), that:
 
 - turns the product's public API responses into public ManyUI documents, one view per route, built for the caller;
 - turns the caller's intents into public API requests.
@@ -59,7 +64,7 @@ The sans-IO engine has none of these costs:
 Costs, stated:
 
 - The engine ships to clients. It holds no secret, and the API decides everything, so this exposes only what the React console already exposes.
-- The browser package grows. A size budget is set in MUI-036's style, and the engine is loaded per product.
+- The browser package grows. Each engine has a budget, in MUI-036's style (ClusterConsole: 512 KiB compressed), and the engine is loaded per product.
 
 A server remains possible later as just another host of the same engine, with no change to the engine, should a product need one.
 

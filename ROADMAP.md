@@ -64,7 +64,7 @@ On 2026-12-12 the owner asked what ManyUI-rs lacks to carry the whole AgentConso
 
 ## Product consoles: ClusterConsole whole, computer and phone
 
-On 2026-12-13 the owner decided that the ClusterConsole console goes whole through ManyUI-rs (the ConsoleHub direction), and that ManyUI-rs must serve a computer and a phone. Proposed answer, for review by ClusterConsole, AgentConsole and Installer: [console engine](architecture/console-engine.md) and MUI-038 to MUI-045.
+On 2026-12-13 the owner decided that the ClusterConsole console goes whole through ManyUI-rs (the ConsoleHub direction), and that ManyUI-rs must serve a computer and a phone. Answer, approved by Installer and AgentConsole on 2026-12-13 (AgentConsole also adopts it for its console, WEB-031): [console engine](architecture/console-engine.md) and MUI-038 to MUI-045.
 - A product-owned, sans-IO console engine runs in every front end: WebAssembly in the browser, native in GUI, TUI and CLI.
 - The product's public API stays the only network protocol, with the browser's session cookie or the product's token, so there is no ManyUI server and no credential relay.
 - Width classes (compact, medium, expanded) fit the same documents to a phone or a computer.
@@ -72,7 +72,7 @@ On 2026-12-13 the owner decided that the ClusterConsole console goes whole throu
 Next, after review:
 1. `manyui-app` and the core additions: links, badges, table filter and paging, provenance.
 2. `web` compact and medium layouts.
-3. ClusterConsole's node list, node page and Events as the first engine screens.
+3. ClusterConsole's node list, node page and Events as the first engine screens; the engine is a crate in `clusterconsole-console`, with a budget of 512 KiB compressed (the owner, 2026-12-13).
 
 ## Open decision: relationship to ConsoleHub
 
