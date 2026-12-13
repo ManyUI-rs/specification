@@ -19,7 +19,7 @@ Every addition is a **new variant**: of `Widget`, of `ItemAction`, and two new `
 - Installer builds `Labels` with `..Labels::english()` and never matches on `Widget`, so its code compiles unchanged;
 - `Widget` and `ItemAction` are exhaustive today: a crate matching them (`manyui-cli`, `manyui-tui`, `manyui-json`, `manyui-slint`, the `web` component) must handle the new variants. All of these are in ManyUI-rs, and are updated in the same change.
 
-Table cells stay text: a status inside a cell would add a field to `TableRow` or `Column`. That breaking change, if needed, is scheduled separately with Installer (for example by making those structs `#[non_exhaustive]` with constructors).
+Table cells stay text: a status inside a cell would add a field to `TableRow` or `Column`. That breaking change, if needed, is scheduled separately with Installer (for example by making those structs `#[non_exhaustive]` with constructors). Untrusted cells need no such field: they are a mark on the document (below).
 
 ## Additions
 
@@ -34,11 +34,13 @@ The label follows today's text rules. A link is never built from untrusted text.
 
 ### Status
 
-`Widget::Status { id, label, value, tone }`, with `Tone::{Neutral, Positive, Caution, Critical}`. The value is the product's word (Ready, Draining), never inferred by ManyUI. Without colour, a `Caution` or `Critical` status stays distinguishable: text renderers print `label: value (caution)` or `(critical)`, from `Labels::caution` and `Labels::critical`, and `Critical` is drawn like a warning. `Neutral` and `Positive` print `label: value`.
+`Widget::Status { id, label, value, tone }`, with `StatusTone::{Neutral, Positive, Caution, Critical}` (`Tone` already names the tile categories). The value is the product's word (Ready, Draining), never inferred by ManyUI. Without colour, a `Caution` or `Critical` status stays distinguishable: text renderers print `label: value (caution)` or `(critical)`, from `Labels::caution` and `Labels::critical`, and `Critical` is drawn like a warning. `Neutral` and `Positive` print `label: value`.
 
 ### Filter
 
-`Widget::Filter { id, applies_to, label, options, selected }`: one choice among `options` (`FilterOption { id, label }`) narrowing the tree or table `applies_to` of the same document, such as a kind of event or a mission state. Choosing gives `ItemAction::Filter(option_id)`; the engine asks the product again and puts the choice in the route, so the URL holds it (MUI-040). `selected` is the option shown as chosen, or none for all.
+`Widget::Filter { id, applies_to, label, options, selected }`: one choice among `options` (`FilterOption { id, label }`) narrowing the tree or table `applies_to` of the same document, such as a kind of event or a mission state. Choosing gives `ItemAction::Filter(option_id)`; the engine asks the product again and puts the choice in the route, so the URL holds it (MUI-040). `selected` is the option shown as chosen, or none for all. A document may hold several filters on the same list (AgentConsole's missions: state, view, page size); each is one choice.
+
+Sort (MUI-025), filter and page size are requests to the engine, which asks the product again: never a sort or filter of the rows already received. Each change starts again from the first page, and the route holds every criterion and the page number, never the cursor (AgentConsole WEB-010).
 
 Free-text search needs a text field, which ManyUI does not have yet: it is left out until text fields, and the rule that no secret is typed into a document (MUI-039), are specified.
 
@@ -54,7 +56,19 @@ Free-text search needs a text field, which ManyUI does not have yet: it is left 
 - escapes each line totally and visibly with `manyui_core::escape_untrusted`, the same function everywhere: C0 controls, DEL and C1 controls (U+0080 to U+009F) as `<ESC>`, `<TAB>`, `<U+0085>` and so on, and every bidirectional control refused today as `<U+202E>` and so on. Line breaks are the engine's, as separate lines; a line break inside a line is escaped (`<LF>`);
 - never makes it an action or a link.
 
-Only the engine creates this widget; text never marks itself, and nothing converts untrusted text into another widget. Every other widget is the product's canonical text and keeps today's rule: a control or bidirectional character is refused, not drawn.
+Only the engine creates this widget; text never marks itself, and nothing converts untrusted text into another widget.
+
+### Untrusted columns
+
+A column of a table or tree may hold untrusted text, such as a mission's objective in AgentConsole's list: `Document::with_untrusted_column(widget, column)` marks it. The mark is document state, not a field of `Column` or `TableRow`, so that unmarked documents stay byte-identical; it is printed by `Debug` and written in `manyui-document/1` only when present. In a marked column, every renderer escapes each cell with `escape_untrusted` **before** fitting it to its width, so that a cut, shown with the visible cut marker, never hides part of an escape; and it marks the column header with `Labels::untrusted`. Item IDs are never untrusted text. On a phone, a card shows the field with the same mark. Every other widget is the product's canonical text and keeps today's rule: a control or bidirectional character is refused, not drawn.
+
+## Navigation counts
+
+A navigation entry (`manyui-app`'s `NavEntry`) may carry a count, such as missions needing attention, which adapters show as a badge with its number in text. This is in `manyui-app`, not `manyui-core`.
+
+## Text fields
+
+Free-text search (AgentConsole's `q`, its most used filter) needs a text field. It is the next proposal after this one, with Installer: a public, single-line field whose value is sent as an intent, never a secret (MUI-039). Until then a view without it says where to search (the product's web interface).
 
 ## Footer, focus and the line mode
 
