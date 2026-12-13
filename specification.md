@@ -142,6 +142,7 @@ Status: reviewed on 2026-12-13 by Installer (approved) and AgentConsole (approve
 - MUI-045: Qualification. Each ported view passes the product's existing tests for that page again, and is checked in `web` at 320, 360, 768 and 1280 CSS px, in light and dark themes.
   - The engine's output for each route is checked as golden `manyui-document/1` JSON, built from recorded API responses, so that every front end is tested on the same documents.
   - Engine and adapter packages state their size compressed. The budget per product engine is set with that product: 512 KiB compressed for ClusterConsole (the owner, 2026-12-13).
+- MUI-046: Console widgets (approved by Installer 2026-12-13, [console widgets](architecture/console-widgets.md)). `manyui-core` adds new widget variants only: a link to a route or to an allowlisted HTTP(S) URL, a status with a tone that stays distinguishable without colour, a filter as one choice among options, a pager moving by the product's cursor (which never enters the document), and untrusted text, labelled and escaped totally by one shared function (by Unicode category Cc, Cf, Zl and Zp, a literal `<` doubled), never in a footer, as a widget or as a marked table or tree column (escaped before it is cut). Sort, filter and page size are requests to the engine that start again from the first page; the route holds them, never the cursor. A document using none of them is byte-identical in every form and output. Free-text search waits for text fields.
 
 ## First vertical slice
 
