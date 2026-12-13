@@ -62,6 +62,18 @@ On 2026-12-12 the owner asked for `web` and `webterminal`, with the ClusterConso
 
 On 2026-12-12 the owner asked what ManyUI-rs lacks to carry the whole AgentConsole and ClusterConsole consoles to CLI, TUI, GUI, web and webterminal. The [gap analysis](architecture/product-consoles.md), reviewed by AgentConsole, ClusterConsole and Installer, is not a decision: remote transport and authentication (blocked by MUI-010), multi-screen navigation, live documents, action descriptors, forms, charts and rich text, and an embedded surface for what stays browser-specific. The consoles keep their own requirements and stack; nothing is ported before the ConsoleHub decision and a transport specification.
 
+## Product consoles: ClusterConsole whole, computer and phone
+
+On 2026-12-13 the owner decided that the ClusterConsole console goes whole through ManyUI-rs (the ConsoleHub direction), and that ManyUI-rs must serve a computer and a phone. Proposed answer, for review by ClusterConsole, AgentConsole and Installer: [console engine](architecture/console-engine.md) and MUI-038 to MUI-045.
+- A product-owned, sans-IO console engine runs in every front end: WebAssembly in the browser, native in GUI, TUI and CLI.
+- The product's public API stays the only network protocol, with the browser's session cookie or the product's token, so there is no ManyUI server and no credential relay.
+- Width classes (compact, medium, expanded) fit the same documents to a phone or a computer.
+
+Next, after review:
+1. `manyui-app` and the core additions: links, badges, table filter and paging, provenance.
+2. `web` compact and medium layouts.
+3. ClusterConsole's node list, node page and Events as the first engine screens.
+
 ## Open decision: relationship to ConsoleHub
 
 ConsoleHub and ManyUI-rs overlap in their screen and renderer models. the owner is considering a single ManyUI-rs umbrella, retaining ConsoleHub’s separation into several repositories. The [convergence proposal](architecture/consolehub-convergence.md) records both the wider responsibilities and the source requirement IDs. This is an open decision, not an accepted migration: product engines, sessions, protocols, authorization and audit remain with their current owners. the owner and the owners are to decide before extraction after 2026-12-10. Until then, experiments are limited to fail-closed in-memory projection; do not modify product pins or wire protocols.

@@ -69,7 +69,7 @@ These widgets describe what to show; the host owns the data, the order, the expa
 
 Status: approved by ClusterConsole and DiskMap on 2026-12-12; not implemented. On 2026-12-12 the owner asked for the `web` and `webterminal` adapters (repositories created empty the same day). The first use is the ClusterConsole console's treemaps, which are to be drawn through ManyUI-rs instead of ClusterConsole's own code. `webterminal` is a console-style renderer local to the page, not remote access to a terminal.
 
-- MUI-032: The `web` and `webterminal` adapters are MIT. They run in the page, on documents the host already holds. They open no network connection, provide no service and keep nothing in storage. Every intent goes to a host callback and executes nothing. Remote use (a document or intent crossing the network) is out of scope: it needs its own transport, authentication and authorization specification first (MUI-010).
+- MUI-032: The `web` and `webterminal` adapters are MIT. They run in the page, on documents the host already holds. They open no network connection, provide no service and keep nothing in storage. Every intent goes to a host callback and executes nothing. Remote use (a document or intent crossing the network) is out of scope: it needs its own transport, authentication and authorization specification first (MUI-010). A console engine (MUI-038) does not change this: the host, not the adapter, talks to the product's API, and no document or intent crosses the network.
 - MUI-033: Browser adapters use `manyui-core`, compiled to `wasm32-unknown-unknown`, to validate documents and to run the document controller (focus, spatial navigation, windowing, revisions). Validation and key handling are therefore the same as in the TUI and GUI. A host in JavaScript passes a public document as versioned JSON (`manyui-document/1`). It is validated in WebAssembly before anything is drawn. An invalid document is refused, nothing is drawn, and the previous document does not stay in place; the host's error callback receives the validation error, a stable code and the widget or item ID concerned, so that the host can log why.
   - `manyui-document/1` is published as a JSON Schema (draft 2020-12) with the adapter, so that hosts can check their output in CI.
   - Tile geometry is encoded as `x`, `y`, `w`, `h` (MUI-028); a host converting edges `[x0, y0, x1, y1]` uses `w = x1 - x0`, `h = y1 - y0`.
@@ -95,6 +95,46 @@ Status: approved by ClusterConsole and DiskMap on 2026-12-12; not implemented. O
 - MUI-035: `webterminal` draws documents with the console profile (MUI-023) as a grid of character cells in the page. It runs `manyui-tui` compiled to WebAssembly over an in-memory buffer, so that for the same size its cells are those of the TUI. Parity tests compare buffers. It uses the 16 VGA colours or colours the host supplies. Keys are decoded to the abstract keys of MUI-022, with the same printable fallbacks. Composition keys and a repeated Enter never activate (MUI-022).
 - MUI-036: Packaging. The browser packages ship their `.wasm` prebuilt, named with the source revisions it was built from (`manyui-core`, `manyui-tui`, and any layout crate), together with a reproducible Nix build of it, so that a host's build needs no Rust toolchain. They are fetched by revision from the forge, without a public registry, served from the host's own origin, instantiated without `eval` (compatible with `script-src 'self' 'wasm-unsafe-eval'`) and cacheable by a service worker for offline use. Size targets, compressed: 256 KiB for `web`, 512 KiB for `webterminal`.
 - MUI-037: Layout stays with the host. The host computes tile geometry, for example with `diskmap-layout` (Apache-2.0, built for wasm32, `to_grid` applying the edge rounding of MUI-028), and composes views such as whole-node grafts before building `Tiles`. Tiles reach the document in preorder (MUI-028): a host that lays out one level at a time, such as with `diskmap-layout`'s `arrange`, emits each frame followed by its whole subtree itself. Zero-size entries, such as mount points that are not crossed, are not tiles, since MUI-028 drops empty tiles: they appear in the equivalent only, with a host label such as "mount point, not crossed". Choosing among layouts is a host control, such as a choice or a toolbar of its own, not a property of `Tiles`.
+
+## Product consoles
+
+Status: draft for review by ClusterConsole, AgentConsole and Installer, after the owner's decisions of 2026-12-13: the ClusterConsole console goes whole through ManyUI-rs, and ManyUI-rs serves a computer and a phone alike. Design and reasons: [console engine](architecture/console-engine.md). Not implemented. Installer's conditions from the [gap analysis](architecture/product-consoles.md) apply to every requirement below.
+
+- MUI-038: A product console is a console engine. The engine is a Rust library owned by the product. It builds public documents (MUI-018) for one caller from the product's public API responses, and turns that caller's intents into public API requests. It is sans-IO: it opens no connection, reads no clock or file, and holds no credential, so the same code runs compiled to WebAssembly in a browser (`web`, `webterminal`) and natively in `gui`, `tui` and `cli`. Authentication, authorization, audit and every decision stay with the product's API. Actions offered in a view are a convenience, never a check (MUI-007). The engine and `manyui-app` (MUI-039) are separate crates, never in the dependency tree of `manyui-core`, `manyui-cli` or `manyui-tui`, not even behind a feature.
+- MUI-039: `manyui-app` (MIT) carries an engine's ports. The engine emits requests and the host answers them.
+  - A request has a method (GET, POST, PUT, PATCH or DELETE), a path relative to the product's API base, a query, a JSON body and, optionally, a precondition such as an object version.
+  - The host refuses a path with a scheme, an authority, a `..` segment or a control character, and never sends a request anywhere but to the product's API base.
+  - The host performs the request with the caller's credentials. In a browser that is `fetch` on the same origin with the product's session cookie and CSRF header; elsewhere it is the bearer token from the product's own token path.
+  - The host answers with the status and the body. The engine never sees a credential, a cookie or a token.
+  - A 401 goes to the host's sign-in path, which is the product's. Ceremonies with no terminal equivalent, such as WebAuthn, stay in the browser in the product's code.
+  - Uploads larger than a document are streamed by the host from a file the person chose and never pass through the engine. The engine names only the destination.
+- MUI-040: A view is a route and a document. The engine defines routes as opaque strings.
+  - `web` maps a route to the page's URL (path and query), so that deep links, reload, and back and forward work, and the URL holds view state such as filters, sort and page.
+  - `gui` and `tui` keep a history for back. `cli` takes a route as an argument.
+  - Navigation entries and links inside the product are intents naming a route, never URLs that an adapter opens itself.
+  - An external link is an HTTP(S) URL from an allowlist the product gives the host. In `tui` and `cli` it is shown as text, never opened.
+- MUI-041: Live views (G3). The engine declares what keeps a view current: a poll period or a product watch or event-stream path. The host runs it and hands each response to the engine, which builds a new revision of the same screen (MUI-027): focus and selection follow by item, and nothing is activated until drawn (MUI-029).
+  - After a disconnection, the host resumes, with the stream's resume token where the product offers one.
+  - When a view's data is older than the period it declared, the adapter says so on the view, in words.
+  - Long operations are shown as the object's conditions, with reason and time, and its events, not as a progress bar.
+- MUI-042: Actions (G4). A view may describe actions on itself or on an item: an ID, a label, whether the action is destructive, and the confirmation it needs.
+  - A destructive action is confirmed on a screen that names the exact object, its identity and what will change (MUI-007, MUI-031).
+  - The request it sends carries the object version as a precondition, so that the product refuses it if the object changed since.
+  - Approval or signing with a passkey, and any decision that needs one, stays a product flow in the browser, never a document intent.
+- MUI-043: Trusted and untrusted content (G6). A document marks each text as canonical (from the product's record) or untrusted (supplied by an engine run, a worker, a log, a note or a reviewer). Adapters keep untrusted text visibly apart and labelled.
+  - Its control and bidirectional characters are escaped visibly and totally, the same way in every adapter (U+001B shown as `<ESC>`).
+  - It never becomes an action, or a link outside the allowlist.
+  - It can never inject a terminal escape sequence in `tui` or `webterminal`.
+  - Documents that do not use these marks keep today's rule: text with such characters is refused, not drawn (Installer's review).
+- MUI-044: Computer and phone. A document does not vary by device; each adapter fits it to its width class, measured in CSS or logical pixels: compact below 600, medium from 600 to 959, expanded from 960 up.
+  - In the compact class, `web` keeps every view usable at 320 px wide with text enlarged to 200 % and no horizontal scrolling of the page (WCAG 1.4.10 and 1.4.4). A wide table scrolls inside itself or turns into one card per row, its name first and each column as a labelled value. Navigation sits behind a menu button. Dialogs and confirmations fit the viewport. A field that has focus stays visible above the on-screen keyboard. Safe-area insets are respected.
+  - On every class, each touch target is at least 44 × 44 CSS px (WCAG 2.5.5). Nothing is available on hover only. Page zoom is never disabled. Turning the device keeps focus, selection and scroll position.
+  - On a computer, every action is reachable by keyboard (MUI-022), and expanded layouts may put navigation, a list and a detail side by side.
+  - `gui` applies the same classes to its window. A phone uses `web` in its browser, installable as a web app; native Slint builds for phones are not targeted.
+  - `tui` works from 80 × 24, in the compact layout below 100 columns.
+- MUI-045: Qualification. Each ported view passes the product's existing tests for that page again, and is checked in `web` at 320, 360, 768 and 1280 CSS px, in light and dark themes.
+  - The engine's output for each route is checked as golden `manyui-document/1` JSON, built from recorded API responses, so that every front end is tested on the same documents.
+  - Engine and adapter packages state their size compressed. The budget per product engine is set with that product.
 
 ## First vertical slice
 

@@ -4,6 +4,7 @@
 
 ### Added
 
+- Design for whole product consoles on a computer and a phone (the owner's decisions of 2026-12-13): a product-owned, sans-IO console engine running in every front end over the product's own API and authentication, width classes for phone and computer, and draft requirements MUI-038 to MUI-045 (G1, G2 to G4 in outline, G6, devices, qualification). For review by ClusterConsole, AgentConsole and Installer. Assisted-by: AI.
 - Roadmap: clicks on rows and tiles and colour-vision-safe tile tones in `gui` main `3dff4f9` (asked by DiskMap, reviewed by Installer), and the rule that the application checks each clicked ID against the document it last saw drawn. Assisted-by: AI.
 - Roadmap: GUI step 4 done in `gui` main `daba4c9` (trees, tables, tiles, themes), reviewed by Installer and checked by DesktopApp. Assisted-by: AI.
 - Roadmap: GUI step 4 progress, the agreed rule for acting on a drawn focus in `manyui-slint`, and the follow-up tying it to the renderer's after-rendering notification (asked by Installer). Assisted-by: AI.
