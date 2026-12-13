@@ -1,6 +1,6 @@
 # Design: whole product consoles through ManyUI-rs, on computer and phone
 
-Status: **draft for review** by ClusterConsole, AgentConsole and Installer. It records two decisions by the owner, made on 2026-12-13 in answer to the [gap analysis](product-consoles.md):
+Status: **draft for review** by ClusterConsole, AgentConsole and Installer. Installer approved the direction on 2026-12-13, with its points folded in (opt-in layout, history outside the renderers, path checks, defaults of provenance marks, no secret in documents). ClusterConsole gave the facts used in MUI-041 and MUI-042, and leaves ownership, order and size budget to the owner. AgentConsole confirmed itself as a consumer (its WEB-031). It records two decisions by the owner, made on 2026-12-13 in answer to the [gap analysis](product-consoles.md):
 
 - The ClusterConsole console is carried whole through ManyUI-rs (the ConsoleHub direction), not only its treemap.
 - ManyUI-rs must serve a computer and a phone alike.
@@ -78,6 +78,8 @@ Documents do not vary by device; the engine knows nothing about the screen. Each
 | compact | below 600 | phone, portrait | one column; navigation behind a menu button; tables as one card per row; dialogs full width |
 | medium | 600 to 959 | phone in landscape, tablet, narrow window | one column; navigation as a collapsible rail; tables as tables, columns dropped from the end with the focused row naming them (MUI-031) |
 | expanded | 960 and above | computer | navigation sidebar; tables and detail side by side where the view allows |
+
+Only routed views and the widgets that need it (navigation, tables as cards, list beside detail) change with the class. A document that uses none of them, such as every Installer screen, is drawn exactly as today, byte-identical in the TUI and line mode and at the same geometry in the GUI (Installer's review). Route history and the back intent live in `manyui-app` or the host, never in `manyui-tui` or `manyui-slint`, and give no key a new meaning on a document without routes.
 
 A phone runs the `web` adapter in its browser, where the console can be installed as a web app, as ClusterConsole's already is. Native Slint builds for Android and iOS are not targeted now. The `gui` adapter applies the same classes to its window, so a narrow desktop window behaves like a tablet.
 
