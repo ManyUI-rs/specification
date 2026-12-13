@@ -1,6 +1,6 @@
 # Console widgets in manyui-core
 
-Status: **approved by Installer** on 2026-12-13 with its conditions folded in (category escape, unambiguous `<`, no untrusted text in the footer, no userinfo or non-ASCII in external URLs, unique numbers in line mode); AgentConsole's review of its mission list folded in; ClusterConsole to confirm. Not implemented. It specifies the `manyui-core` part of [console engine](console-engine.md), step 2: links, status, filters and cursor paging, and untrusted text (MUI-043). Requirement: MUI-046.
+Status: **approved by Installer** on 2026-12-13 (text and `manyui-core`/`manyui-json` code) with its conditions folded in (category escape, unambiguous `<`, no untrusted text in the footer, no userinfo or non-ASCII in external URLs, unique numbers in line mode); AgentConsole's review of its mission list folded in; ClusterConsole to confirm. Not implemented. It specifies the `manyui-core` part of [console engine](console-engine.md), step 2: links, status, filters and cursor paging, and untrusted text (MUI-043). Requirement: MUI-046.
 
 ## What a console needs that `manyui-core` lacks
 
@@ -38,7 +38,7 @@ The label follows today's text rules. A link is never built from untrusted text.
 
 ### Filter
 
-`Widget::Filter { id, applies_to, label, options, selected }`: one choice among `options` (`FilterOption { id, label }`) narrowing the tree or table `applies_to` of the same document, such as a kind of event or a mission state. Choosing gives `ItemAction::Filter(option_id)`; the engine asks the product again and puts the choice in the route, so the URL holds it (MUI-040). `selected` is the option shown as chosen, or none for all. A document may hold several filters on the same list (AgentConsole's missions: state, view, page size); each is one choice.
+`Widget::Filter { id, applies_to, label, options, selected }`: one choice among `options` (`FilterOption { id, label }`) narrowing the tree or table `applies_to` of the same document, such as a kind of event or a mission state. Choosing gives `ItemAction::Filter(option_id)`; the engine asks the product again and puts the choice in the route, so the URL holds it (MUI-040). `selected` is the option shown as chosen, or none when nothing is chosen yet. "All" is one of the product's options when it offers it; no intent clears a filter, so that there is one way to say all. A document may hold several filters on the same list (AgentConsole's missions: state, view, page size); each is one choice.
 
 Sort (MUI-025), filter and page size are requests to the engine, which asks the product again: never a sort or filter of the rows already received. Each change starts again from the first page, and the route holds every criterion and the page number, never the cursor (AgentConsole WEB-010).
 
@@ -60,7 +60,7 @@ Only the engine creates this widget; text never marks itself, and nothing conver
 
 ### Untrusted columns
 
-A column of a table or tree may hold untrusted text, such as a mission's objective in AgentConsole's list: `Document::with_untrusted_column(widget, column)` marks it. The mark is document state, not a field of `Column` or `TableRow`, so that unmarked documents stay byte-identical; it is printed by `Debug` and written in `manyui-document/1` only when present. In a marked column, every renderer escapes each cell with `escape_untrusted` **before** fitting it to its width, so that a cut, shown with the visible cut marker, never hides part of an escape; and it marks the column header with `Labels::untrusted`. Item IDs are never untrusted text. On a phone, a card shows the field with the same mark. Every other widget is the product's canonical text and keeps today's rule: a control or bidirectional character is refused, not drawn.
+A column of a table or tree may hold untrusted text, such as a mission's objective in AgentConsole's list: `Document::with_untrusted_column(widget, column)` marks it. The mark is document state, not a field of `Column` or `TableRow`, so that unmarked documents stay byte-identical; it is printed by `Debug` and written in `manyui-document/1` only when present. In a marked column, every renderer escapes each cell with `escape_untrusted` **before** fitting it to its width, so that a cut, shown with the visible cut marker, never hides part of an escape; and it marks the column header with `Labels::untrusted`. Item IDs are never untrusted text. On a phone, a card shows the field with the same mark. No type forces an adapter to read the mark: every adapter refuses a document with untrusted columns until it draws them, and this is checked when each adapter moves to this version (Installer). Every other widget is the product's canonical text and keeps today's rule: a control or bidirectional character is refused, not drawn.
 
 ## Canonical text
 
