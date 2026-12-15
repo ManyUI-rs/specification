@@ -215,3 +215,26 @@ above, set `PROJECTION_FIXTURES` to the absolute path of
 `examples/installer-0471832`, set `TOON_RUST_BIN` to the probe binary, and run
 `node --test projection.test.mjs` and `node projection-measure.mjs` with the
 known `engine.mjs` and WASM.
+
+## Parser robustness observations (2026-12-15)
+
+`robustness.test.mjs` compares the pinned JavaScript TOON decoder in strict
+mode and the existing Rust 0.7.0 decoder on a small public corpus. Both
+round-tripped nested values, punctuation, escaped newlines, accented French,
+Arabic and Hebrew text, and numeric-looking strings including the opaque
+serial `000123`. Both rejected the four tested malformed inputs: a duplicate
+key, a truncated table, an unterminated string and a table with excess rows.
+The test reports these rejection outcomes as diagnostics; it does not assert
+that every future parser version must reject them. Invalid UTF-8 was rejected
+by a fatal JavaScript `TextDecoder` at the byte boundary and by the Rust
+probe's UTF-8 input reader; this is not a test of passing bytes directly to
+the JavaScript TOON parser.
+
+Six tests passed offline on the build machine using existing binaries and cached
+dependencies, one CPU, without VM or DRM/VT access. Run with
+`TOON_RUST_BIN=<absolute path> node --test robustness.test.mjs` after the
+setup above. These examples do not test nesting or input size limits, bidi
+display, locale behavior, rendering or full-view enforcement. They do not
+override the previously observed JavaScript rounding of an unquoted 2^53+1.
+They are not sufficient to qualify TOON for installer protocols or to migrate
+the products.
