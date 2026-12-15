@@ -1,0 +1,22 @@
+authoring: manyui-author/experiment1
+fit: whole
+document:
+  version: manyui-document/1
+  screen_id: disk
+  title: Target disk
+  root:
+    type: group
+    id: root
+    label: ""
+    children:
+      - type: warning
+        id: warning
+        text: Everything on the selected disk will be erased.
+      - type: choice
+        id: disk-s1
+        label: "EXAMPLE SSD, serial S1, /dev/sda"
+        enabled: true
+      - type: choice
+        id: disk-u1
+        label: "EXAMPLE STICK, serial U1, installation medium"
+        enabled: false

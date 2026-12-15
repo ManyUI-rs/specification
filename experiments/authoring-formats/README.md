@@ -1,0 +1,62 @@
+# YAML and TOON authoring experiment
+
+Status: research fixtures, not a ManyUI DSL specification or product screen.
+The three public synthetic examples model disk selection, plan and confirmation,
+inspired by the Installer conformance session `online-success.jsonl` and the
+ManyUI Installer adapter golden screens. They contain no real disk data,
+secrets or QR. They are simplified examples, not exact Installer projections.
+
+Each pair is handwritten as YAML 1.2 and TOON 4.4; both describe the same
+`manyui-document/1` structure. The wrapper's `fit: whole` is an experiment in
+authoring metadata: it is **not part of `manyui-document/1`**, is not passed
+to the existing engine and does not prove that a renderer displays a full
+plan. The product remains responsible for complete-view and confirmation
+semantics. No interpolation, i18n or RTL support is implemented here.
+
+`compare.test.mjs` parses the pairs, checks their structural equality and
+passes each document to the existing WebAssembly ManyUI validation engine.
+It also tests duplicate YAML keys, a truncated TOON list and refusal of a
+private slot. This does not execute Installer or test rendering. The fixed
+JavaScript parsers are experiment-only; no product dependency or pin changes.
+
+For a reproducible test in an isolated directory, supply `engine.mjs` copied
+from `web/js/engine.js` and `manyui_web.wasm` from a known web build, install
+the package dependencies with npm, then run `npm test`. Record the WASM hash:
+this experiment does not build it. Do not copy real data or secrets into it.
+
+YAML offers familiar nested authoring and comments; this trial rejects
+duplicate keys and disables alias expansion. TOON declares list lengths and
+offers compact tables when objects share a shape, but the mixed widget lists
+here remain verbose. Both represent the same data; byte counts are not LLM
+token counts, and neither format alone implements localization or security.
+Compare editing experience, diagnostics, implementations and conformance
+before choosing a supported authoring syntax.
+
+## First result (2026-12-15)
+
+On the build machine, Node 26 ran five tests successfully after installing the two pinned
+parsers (`yaml` 2.9.1, ISC; `@toon-format/toon` 4.4.0, MIT). Parsing and
+validation then ran without network access. The pre-existing WASM SHA-256 was
+`c966b03252dfb045cddf370b6bd0fc724b60f3d1ab5e0f8f0b080918c7db5aa6`;
+`engine.mjs` copied from web commit `f330e38615700303e023ced126c83ad6f86d4e08`
+had SHA-256 `a0aa403c533acbb74bceb3ec538827f40d6a9e3054b1c0701863affc4b636c10`.
+The WASM was not rebuilt or independently tied to that commit in this trial.
+
+| Fixture | YAML bytes | TOON bytes |
+| --- | ---: | ---: |
+| Disk | 535 | 538 |
+| Plan | 617 | 620 |
+| Confirmation | 556 | 559 |
+
+These are only the sizes of these handwritten files. They do not measure
+tokenization, performance, author effort or other screen shapes. The three
+TOON widget lists are heterogeneous and therefore use list notation rather
+than a uniform table. Both parsers rejected the malformed examples in the
+test; error quality has not been evaluated with authors.
+
+Rust candidates to assess separately include [`yaml_serde`](https://docs.rs/yaml_serde/)
+and [`toon-format`](https://github.com/toon-format/toon-rust). No Rust parser
+was compiled or tested here. Versions and supported TOON specifications must
+be pinned and checked against the JavaScript parser with common conformance
+fixtures; they must not be assumed equivalent. Current `manyui-document/1`
+JSON remains the supported web boundary until separately changed.

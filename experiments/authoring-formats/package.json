@@ -1,0 +1,10 @@
+{
+  "name": "manyui-authoring-format-experiment",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node --test compare.test.mjs" },
+  "dependencies": {
+    "@toon-format/toon": "4.4.0",
+    "yaml": "2.9.1"
+  }
+}
