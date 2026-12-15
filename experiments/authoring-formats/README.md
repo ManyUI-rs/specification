@@ -224,8 +224,8 @@ round-tripped nested values, punctuation, escaped newlines, accented French,
 Arabic and Hebrew text, and numeric-looking strings including the opaque
 serial `000123`. Both rejected the four tested malformed inputs: a duplicate
 key, a truncated table, an unterminated string and a table with excess rows.
-The test reports these rejection outcomes as diagnostics; it does not assert
-that every future parser version must reject them. Invalid UTF-8 was rejected
+The test now asserts these four rejection outcomes as regression checks.
+Invalid UTF-8 was rejected
 by a fatal JavaScript `TextDecoder` at the byte boundary and by the Rust
 probe's UTF-8 input reader; this is not a test of passing bytes directly to
 the JavaScript TOON parser.
@@ -238,3 +238,31 @@ display, locale behavior, rendering or full-view enforcement. They do not
 override the previously observed JavaScript rounding of an unquoted 2^53+1.
 They are not sufficient to qualify TOON for installer protocols or to migrate
 the products.
+
+## Experimental public table compilation boundary
+
+`compilePublicTable(bytes, validateDocument)` in `author-compiler.mjs` accepts
+only UTF-8 byte arrays containing the existing `table-experiment1` subset.
+It checks a 65,536-byte source limit, 256 rows and 4,096 UTF-8 bytes per
+selected text field; the latter two checks occur after parsing. It strictly
+decodes TOON, compiles through `compileTable`, and requires the injected,
+synchronous ManyUI document validator to return `true`. Failure is reported
+with a fixed message that does not contain authoring data. The caller must
+supply a trustworthy validator. The compiler does not access storage or
+network and does not perform product actions.
+
+On the build machine, nine offline Node tests passed for this compiler and the cross-runtime
+robustness cases, using the existing WASM and Rust probes. Tests cover UTF-8,
+duplicate keys and IDs, malformed tables, unknown fields and versions, slot
+refusal, numeric data in a text field, configured upper-bound failures and
+validator failure. The WASM provenance caveat above still applies. These
+limits are experimental and do not yet bound parser depth, execution time or
+memory; selected exact limit boundaries also need dedicated tests.
+
+The subset supports only one group and text, warning and choice rows. It does
+not implement arbitrary documents, u64 bindings, nested groups, localization,
+private views, intent, or renderer behavior. `fit: whole` is returned as
+metadata and is not enforced. No secret, device authorization or installer
+protocol is covered; this is not a production-ready compiler or migration.
+Run `TOON_RUST_BIN=<probe> node --test --test-concurrency=1
+author-compiler.test.mjs robustness.test.mjs` with the setup above.

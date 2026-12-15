@@ -35,6 +35,8 @@ for (const [name, source] of Object.entries({
     assert.equal(result.error, undefined);
     const native = result.status === 0 ? "accepted" : "rejected";
     t.diagnostic(`JS=${js}; Rust=${native}`);
+    assert.equal(js, "rejected");
+    assert.equal(native, "rejected");
   });
 }
 
