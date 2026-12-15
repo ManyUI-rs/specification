@@ -200,6 +200,13 @@ cases; `requires_full_view` and `focused_choice` are metadata, not proof of
 display. The standalone exporter and hashes are at
 `Installer/experiments/public-projections-0471832` in the shared workspace.
 
+The comparison now requires exactly the eight named JSON files, verifies each
+SHA-256 against the repository manifest and checks the manifest's own pinned
+SHA-256. The eight checked-in fixtures passed this check and the complete
+comparison on the build machine. Deliberately altered or omitted files have not yet been
+exercised as negative cases in this harness. Hashes establish fixture identity,
+not provenance or correctness of the underlying synthetic events.
+
 On the build machine the eight files passed YAML/TOON JavaScript/Rust structural
 round-trip checks and validation of their documents by the pre-existing WASM
 engine. `projection-measurements.csv` records the generated encodings. For
