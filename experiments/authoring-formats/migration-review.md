@@ -85,3 +85,14 @@ find the present evidence, including the limited differential test, sufficient
 for an installer-wide migration. No
 installer, product pin, engine, protocol, media or existing private-data
 boundary has been changed by this investigation.
+
+The subsequent deterministic expanded corpus adds public synthetic FR/EN
+two-disk plans and confirmations, progress and inventory tables of 0, 1, 100
+and 1,000 rows. Twelve tests passed on the build machine; see the experiment README for
+the exact scope. A separate experimental JavaScript canonical-u64 parser was
+tested at the requested boundaries, but is not yet wired to the corpus or
+shared with Rust. For the generated 1,000-row inventory, TOON was smaller than
+YAML but larger in bytes and `cl100k_base` tokens than compact JSON. This
+narrows the evidence rather than proving a universal format ranking; real
+product projections, rendering, session behavior, localization, RTL and
+security qualification remain open.

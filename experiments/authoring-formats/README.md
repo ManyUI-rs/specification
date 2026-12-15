@@ -118,3 +118,38 @@ To reproduce after installing the locked npm and Cargo dependencies, build
 The probe accepts synthetic input only and must not be used for secrets. Its
 five cases do not establish parser conformance, Rust MSRV, WASM compatibility,
 performance, i18n or product safety.
+
+## Expanded synthetic corpus (2026-12-15)
+
+`expanded-corpus.mjs` deterministically generates FR/EN plan, confirmation
+and progress views and English inventory tables with 0, 1, 100 and 1,000
+rows. The plans use two synthetic roles, serials `000123` and
+`9007199254740993`, and tagged decimal-string sizes. These documents are
+handcrafted from the general screen shapes, not exact Installer projections,
+catalogue output, or a proposed protocol. Their `fit` and `bindings` metadata
+remain outside the ManyUI document; no renderer or engine action consumes
+them. The test checks preservation of the bindings but does not establish a
+binding system or prove that a displayed target matches an engine target.
+
+Twelve tests on the build machine passed offline using the pre-existing Rust and WASM
+probes: YAML, TOON JavaScript and TOON Rust round-trip each generated wrapper;
+the existing ManyUI WASM engine accepts each contained document; serial and
+role strings survive; and a separate experimental JavaScript canonical-u64
+function accepts `0`, 2^53−1, 2^53, 2^53+1 and 2^64−1 while rejecting
+noncanonical forms and overflow. This function is not yet a shared Rust/JS
+validator and is not connected to the wrapper, runtime or any product.
+
+`expanded-measure.mjs` records full generated wrapper sizes and `cl100k_base`
+tokens for compact JSON, YAML and TOON; results are in
+`expanded-measurements.csv`. For the 1,000-row nested inventory: JSON compact
+is 53,081 bytes / 15,075 tokens, YAML is 81,083 / 21,085, and TOON is 60,055 /
+19,080. TOON saves tokens against YAML but uses about 26.6% more than compact
+JSON on this particular structure. The encoder's output and the small corpus
+do not establish a general ranking; this is not a CPU, memory, ISO or runtime
+measurement. No KMS/TUI rendering, actual localization, RTL, private data,
+complete-view behavior or installation was tested.
+
+After installing the locked npm dependencies and building `rust-parser` as
+above, run `TOON_RUST_BIN=<absolute path> node --test expanded.test.mjs` and
+`node expanded-measure.mjs` with the known `engine.mjs` and WASM. The corpus
+and probes must be used only with synthetic public data.
