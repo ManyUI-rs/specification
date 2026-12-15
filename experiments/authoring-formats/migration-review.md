@@ -96,3 +96,16 @@ YAML but larger in bytes and `cl100k_base` tokens than compact JSON. This
 narrows the evidence rather than proving a universal format ranking; real
 product projections, rendering, session behavior, localization, RTL and
 security qualification remain open.
+
+Eight more synthetic exports were produced from schema-validated, manually
+constructed events passed through a real Installer Session and projection at
+installer `0471832`. They cover two-disk plans, two types of confirmation and
+progress in FR/EN. They are not a complete engine replay; some synthetic
+confirmation text remains English in FR. Eight JS/Rust TOON and YAML
+round-trip checks passed and the contained documents were accepted by the
+pre-existing WASM validator. Metadata including full-view requirement and
+focus was preserved as data, not enforced in a renderer. Counts vary by
+screen: for the FR plan JSON/YAML/TOON uses 324/381/361 `cl100k_base` tokens;
+for the FR phrase confirmation 267/308/252. See `projection-measurements.csv`
+and README for provenance and limits. These results still do not establish
+installation behavior or justify switching the installers or their protocols.

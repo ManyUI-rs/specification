@@ -153,3 +153,49 @@ After installing the locked npm dependencies and building `rust-parser` as
 above, run `TOON_RUST_BIN=<absolute path> node --test expanded.test.mjs` and
 `node expanded-measure.mjs` with the known `engine.mjs` and WASM. The corpus
 and probes must be used only with synthetic public data.
+
+## Public projections from Installer: comparison harness
+
+`projection.test.mjs` accepts a directory of public synthetic JSON exports
+through `PROJECTION_FIXTURES`. Each file is expected to contain exactly
+`name`, `locale`, `requires_full_view`, `focused_choice` and `document`;
+the last is an encoded `manyui-document/1`. It compares YAML and TOON round
+trips, checks the JavaScript and Rust TOON decoders and asks the existing
+WASM engine to validate each document. `projection-measure.mjs` reports the
+sizes and `cl100k_base` token counts of compact JSON, YAML and TOON.
+
+The harness requires `TOON_RUST_BIN`, the local experiment's `engine.mjs`
+and WASM, and the locked npm dependencies described above. It must only read
+synthetic public data. It does not construct an Installer `Session`, decide
+whether the export actually represents one, validate complete visibility,
+perform rendering or authorize actions.
+
+Eight exports are provided under `examples/installer-0471832/`: two-disk
+plans, choice and phrase confirmations, and progress in FR/EN. The Installer
+agent generated these from hand-built, schema-validated synthetic engine
+events passed to a real Session and `project_window` at installer
+`0471832deceaeba67d01e8326f405b867783c124`, with ManyUI core/JSON
+`8052f3ab2196a3b7f9aea3a7850adbc3eac57747` and protocol schemas from
+Installer/specification `ed932c6a9e053c3d26114472c74eb0c414617ef7`.
+These are not a replay of a full engine conversation; the confirmation text
+is synthetic and partly English even in FR. No real secret or QR is present.
+Installer checked both synthetic roles/serials and negative omission/inversion
+cases; `requires_full_view` and `focused_choice` are metadata, not proof of
+display. The standalone exporter and hashes are at
+`Installer/experiments/public-projections-0471832` in the shared workspace.
+
+On the build machine the eight files passed YAML/TOON JavaScript/Rust structural
+round-trip checks and validation of their documents by the pre-existing WASM
+engine. `projection-measurements.csv` records the generated encodings. For
+example, a French two-disk plan uses 324 tokens as compact JSON, 381 as YAML
+and 361 as TOON; a French phrase confirmation uses 267, 308 and 252. Counts
+use `cl100k_base` and include the whole export envelope, not execution cost.
+The WASM was not rebuilt in this test and was not proven to use the exporter's
+core revision. Neither this result nor equal documents proves full rendering,
+input behavior, security or protocol compatibility.
+
+After installing the locked npm dependencies and building `rust-parser` as
+above, set `PROJECTION_FIXTURES` to the absolute path of
+`examples/installer-0471832`, set `TOON_RUST_BIN` to the probe binary, and run
+`node --test projection.test.mjs` and `node projection-measure.mjs` with the
+known `engine.mjs` and WASM.
