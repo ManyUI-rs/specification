@@ -1,0 +1,11 @@
+authoring: manyui-author/table-experiment1
+fit: whole
+screen_id: confirm
+title: Confirmation
+group_id: root
+group_label: ""
+widgets[4]{type,id,text,enabled}:
+  warning,warning,The chosen disk will be erased entirely.,null
+  warning,target,"system: EXAMPLE SSD, serial S1, /dev/sda",null
+  choice,back,Back,true
+  choice,proceed,Proceed,true

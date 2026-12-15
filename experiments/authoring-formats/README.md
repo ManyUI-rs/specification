@@ -60,3 +60,39 @@ was compiled or tested here. Versions and supported TOON specifications must
 be pinned and checked against the JavaScript parser with common conformance
 fixtures; they must not be assumed equivalent. Current `manyui-document/1`
 JSON remains the supported web boundary until separately changed.
+
+## Uniform widget table (2026-12-15)
+
+The `*-table.yaml` and `*-table.toon` pairs use the same experimental
+authoring structure: each row contains `type`, `id`, `text`, and `enabled`.
+`table.mjs` transforms it to the existing typed `manyui-document/1` widgets:
+`text` and `warning` require `enabled: null`; `choice` requires a boolean.
+Extra or missing fields, unknown types and incompatible values are refused.
+The engine then validates the result, including duplicate IDs. The table is a
+limited authoring prototype, not a change to the typed model. Beyond its one
+root group it does not handle nesting, trees, tables, localization, private
+content or expressions.
+
+On the build machine, seven tests passed: each table pair decodes identically, compiles
+to the same document as the original example and is accepted by the existing
+WASM engine; negative tests reject bad rows, duplicate IDs and private slots.
+This checks model equivalence, not rendering or the `fit` requirement.
+
+The following measurements count the complete handwritten files, including
+their wrappers and final newlines. Tokens use `gpt-tokenizer` 4.1.2 with
+`cl100k_base`; another tokenizer may give different results. `measure.mjs`
+reproduces the counts. The original and uniform representations have different
+authoring wrappers, while the two uniform columns contain exactly the same
+data. They compile to the same output documents.
+
+| Fixture | YAML uniform bytes / tokens | TOON uniform bytes / tokens | Token reduction |
+| --- | ---: | ---: | ---: |
+| Disk | 445 / 131 | 353 / 102 | 22.1% |
+| Plan | 539 / 166 | 369 / 111 | 33.1% |
+| Confirmation | 472 / 138 | 341 / 96 | 30.4% |
+
+For reference, the original heterogeneous YAML files used 147, 172 and 149
+tokens respectively; original TOON used 149, 174 and 151. This small, chosen
+sample is not evidence that every screen or every model benefits. Review the
+complexity of heterogeneous and nested widgets, translation, semantics and
+diagnostics before deciding whether to adopt a table-based syntax.
