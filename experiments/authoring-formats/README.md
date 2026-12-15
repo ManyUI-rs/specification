@@ -136,8 +136,7 @@ probes: YAML, TOON JavaScript and TOON Rust round-trip each generated wrapper;
 the existing ManyUI WASM engine accepts each contained document; serial and
 role strings survive; and a separate experimental JavaScript canonical-u64
 function accepts `0`, 2^53−1, 2^53, 2^53+1 and 2^64−1 while rejecting
-noncanonical forms and overflow. This function is not yet a shared Rust/JS
-validator and is not connected to the wrapper, runtime or any product.
+noncanonical forms and overflow. This function is not connected to any product.
 
 `expanded-measure.mjs` records full generated wrapper sizes and `cl100k_base`
 tokens for compact JSON, YAML and TOON; results are in
@@ -153,6 +152,23 @@ After installing the locked npm dependencies and building `rust-parser` as
 above, run `TOON_RUST_BIN=<absolute path> node --test expanded.test.mjs` and
 `node expanded-measure.mjs` with the known `engine.mjs` and WASM. The corpus
 and probes must be used only with synthetic public data.
+
+## Typed u64 experiment (2026-12-15)
+
+The experiment now validates the explicit wrapper `{type: "u64", decimal:
+"…"}` independently in JavaScript and in the Rust probe. The accepted value
+is a canonical ASCII decimal string in `0..=2^64−1`; neither implementation
+converts it through a floating-point number. Other fields, including serials,
+remain opaque strings: `000123` is preserved, not treated as a number.
+
+Twenty offline tests passed on the build machine across the existing corpus, cross-runtime
+decoder tests and `u64.test.mjs`. They exercise zero, 2^53−1, 2^53, 2^53+1,
+u64 maximum and overflow, plus empty strings, whitespace, signs, decimals,
+exponents, Unicode digits, leading zeroes, missing or extra fields and
+non-string values. Typed sizes in the synthetic corpus are checked by both
+implementations. This is a deliberately small experiment, not a fully shared
+parser, an adopted schema, a protocol migration, or a proof that every Rust
+and JavaScript decoder is equivalent.
 
 ## Public projections from Installer: comparison harness
 

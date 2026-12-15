@@ -89,9 +89,12 @@ boundary has been changed by this investigation.
 The subsequent deterministic expanded corpus adds public synthetic FR/EN
 two-disk plans and confirmations, progress and inventory tables of 0, 1, 100
 and 1,000 rows. Twelve tests passed on the build machine; see the experiment README for
-the exact scope. A separate experimental JavaScript canonical-u64 parser was
-tested at the requested boundaries, but is not yet wired to the corpus or
-shared with Rust. For the generated 1,000-row inventory, TOON was smaller than
+the exact scope. An additional experiment validates explicitly typed canonical
+decimal `u64` strings in both Rust and JavaScript and exercises them on the
+synthetic bindings; serials remain opaque. Twenty tests passed across the
+corpus, numeric and cross-runtime cases. Neither validator is integrated into
+a product or specifies a complete authoring format. For the generated
+1,000-row inventory, TOON was smaller than
 YAML but larger in bytes and `cl100k_base` tokens than compact JSON. This
 narrows the evidence rather than proving a universal format ranking; real
 product projections, rendering, session behavior, localization, RTL and

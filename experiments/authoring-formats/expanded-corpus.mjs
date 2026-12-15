@@ -30,6 +30,15 @@ export function canonicalU64(value) {
   return parsed;
 }
 
+// Only an explicitly typed u64 is interpreted. Identifiers remain opaque.
+export function validateTypedU64(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value) ||
+      Object.keys(value).sort().join(",") !== "decimal,type" || value.type !== "u64") {
+    throw new Error("invalid-u64");
+  }
+  return canonicalU64(value.decimal).toString();
+}
+
 export function makeCorpus() {
   const cases = [];
   for (const locale of ["fr", "en"]) {
