@@ -1,0 +1,9 @@
+[package]
+name = "manyui-toon-parser-probe"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+toon-format = { version = "=0.7.0", default-features = false }
+serde_json = "=1.0.157"

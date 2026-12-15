@@ -96,3 +96,25 @@ tokens respectively; original TOON used 149, 174 and 151. This small, chosen
 sample is not evidence that every screen or every model benefits. Review the
 complexity of heterogeneous and nested widgets, translation, semantics and
 diagnostics before deciding whether to adopt a table-based syntax.
+
+## Limited Rust / JavaScript comparison (2026-12-15)
+
+An isolated probe pins `toon-format` 0.7.0 (default features disabled) and
+`serde_json` through `rust-parser/Cargo.lock`. After fetching the dependencies,
+it was built on the build machine with `cargo build --locked --offline`; five differential
+tests then ran offline against `@toon-format/toon` 4.4.0. The three synthetic
+tables decoded to equal values and both parsers refused one truncated table.
+
+The literal `9007199254740993` demonstrated a divergence: the Rust output
+preserved that exact decimal integer, while JavaScript returned a `number`
+whose exact integer value was `9007199254740992`. The Rust output was checked
+as text before any JavaScript JSON parse. This is a blocker for treating
+arbitrary installer `u64` values as ordinary numbers across the two runtimes.
+It does not establish a numeric policy or authorize changing any protocol.
+
+To reproduce after installing the locked npm and Cargo dependencies, build
+`rust-parser` with `cargo build --locked --offline`, then run
+`TOON_RUST_BIN=<absolute path to manyui-toon-parser-probe> node --test cross-runtime.test.mjs`.
+The probe accepts synthetic input only and must not be used for secrets. Its
+five cases do not establish parser conformance, Rust MSRV, WASM compatibility,
+performance, i18n or product safety.

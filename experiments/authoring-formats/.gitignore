@@ -1,3 +1,4 @@
 node_modules/
 engine.mjs
 manyui_web.wasm
+rust-parser/target/
