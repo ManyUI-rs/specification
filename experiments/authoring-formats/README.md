@@ -203,9 +203,10 @@ display. The standalone exporter and hashes are at
 The comparison now requires exactly the eight named JSON files, verifies each
 SHA-256 against the repository manifest and checks the manifest's own pinned
 SHA-256. The eight checked-in fixtures passed this check and the complete
-comparison on the build machine. Deliberately altered or omitted files have not yet been
-exercised as negative cases in this harness. Hashes establish fixture identity,
-not provenance or correctness of the underlying synthetic events.
+comparison on the build machine. Four negative tests also passed for a missing, added or
+modified JSON file and a modified manifest, using temporary copies of public
+fixtures. Hashes establish fixture identity, not provenance or correctness of
+the underlying synthetic events.
 
 On the build machine the eight files passed YAML/TOON JavaScript/Rust structural
 round-trip checks and validation of their documents by the pre-existing WASM
