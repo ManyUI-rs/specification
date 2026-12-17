@@ -1,6 +1,6 @@
 # Secret entry: a public role for a masked field
 
-Status: **proposal**, not reviewed or implemented. It needs Installer's review, and DesktopApp's for speech (DESK-016), before any code. Requirement: MUI-047.
+Status: **proposal**, not implemented. DesktopApp's speech recommendation (2026-12-18) is folded in; the owner may still decide otherwise. Installer's review is pending. Requirement: MUI-047.
 
 ## Why
 
@@ -16,9 +16,10 @@ As text, the field loses its meaning:
 
 A new widget variant, under the MUI-046 compatibility rule (new variants only; no existing struct or variant gains a field):
 
-`Widget::SecretEntry { id, label, length, cursor }`
+`Widget::SecretEntry { id, label, repeat, length, cursor }`
 
-- `label`: public text naming the field, such as `Passphrase (1/2)`, or empty;
+- `label`: public text naming the field, such as `Passphrase`, or empty;
+- `repeat`: `None`, or `Some(SecretRepeat::First | SecretRepeat::Second)` when the secret is typed twice. It is structured, not part of the label, so that speech says "1 of 2" or "confirmation" rather than reading `(1/2)`;
 - `length`: how many characters have been typed, a `u16`; `Document::new` refuses more than `MAX_SECRET_LENGTH` (proposed 1024: Installer to set);
 - `cursor`: whether text renderers end the field with the console input mark `_`, as Installer's console layout does today; its window layout sets it false.
 
@@ -28,16 +29,20 @@ It is not focusable and produces no intent: typed characters go to the product's
 
 ### Rendering
 
-Line mode, the TUI and `manyui-cells` draw `{label}: {*×length}{_ if cursor}`, without `: ` when the label is empty: exactly the text Installer builds today. So an Installer screen that switches from its `Text` field to `SecretEntry` keeps its line and TUI output byte-identical; only its `manyui-document/1` JSON changes (a new `kind`). Browser adapters draw the same text; none offers an input element for it.
+Line mode, the TUI and `manyui-cells` draw `{label}{repeat}: {*×length}{_ if cursor}`, where `{repeat}` is ` (1/2)`, ` (2/2)` or nothing, and nothing before the mask when the label is empty: exactly the text Installer builds today. So an Installer screen that switches from its `Text` field to `SecretEntry` keeps its line and TUI output byte-identical; only its `manyui-document/1` JSON changes (a new `kind`). Browser adapters draw the same text; none offers an input element for it.
 
 ### Speech
 
-A speaking adapter, when one exists (UI-012: the graphical interface's synthesiser, later), SHALL:
+From DesktopApp's recommendation (DESK-016, UI-012). A speaking adapter, when one exists (the graphical interface's synthesiser, later), SHALL:
 
-- say `{label}, {Labels::secret_field}, {length} {Labels::characters}` (for example "Phrase secrète (1/2), champ secret, 4 caractères") and never the mask or cursor characters;
-- turn key, character and word echo off for as long as the document on screen holds a `SecretEntry`, whatever the product, and on again only when a document without one is presented; `Document::has_secret_entry()` answers it.
+- **when the field is presented or focused**, say its label, its place, its role and its state, then once the screen's own key hints: for example "Phrase secrète, 1 sur 2, champ masqué, vide", then "Entrée pour valider, Retour arrière pour effacer". The place comes from `repeat` (`Labels::first_of_two`, "1 of 2"; `Labels::confirmation`, "confirmation"); the role is a fixed word, `Labels::masked_field` ("masked field"), as screen readers say "password edit"; the state is `Labels::empty` ("empty") or `{length} {Labels::characters}`;
+- **while typing**, never speak the count, a character or the mask: a running count is spoken telemetry that tells anyone near the length, the one property the field still shows. Each key gives a short neutral cue, or nothing, as the person chose; Backspace gives the same cue. When the length falls to zero from more than one character at once, say `Labels::cleared` ("all cleared");
+- **on request only**, through the adapter's "where am I" key, say the state again, such as "Phrase secrète, 12 caractères, Entrée pour valider"; never automatically before validation;
+- **errors** are the product's warnings, spoken as written; the product words them without content ("Les deux saisies diffèrent, recommencez", "Trop court, 8 caractères minimum") and never echoes what was typed;
+- turn key, character and word echo off for as long as the document on screen holds a `SecretEntry`, whatever the product, and on again only when a document without one is presented; `Document::has_secret_entry()` answers it;
+- before the first secret field of a session, warn once that speech is on and recommend headphones, as UI-012 requires before the recovery secret is read.
 
-`Labels::secret_field` and `Labels::characters` are two new `Labels` fields (English defaults "secret field" and "characters"); Installer builds `Labels` with `..Labels::english()`, so its code compiles unchanged.
+`Labels` gains `masked_field`, `first_of_two`, `confirmation`, `empty`, `characters` and `cleared`, with English defaults; Installer builds `Labels` with `..Labels::english()`, so its code compiles unchanged.
 
 A console screen reader (speakup on the TUI's virtual console) reads the screen, not the document: for it the echo rule stays the product's (Installer's Session and NixOS integration, UI-012). This widget does not change that path.
 
@@ -55,6 +60,6 @@ A console screen reader (speakup on the TUI's virtual console) reads the screen,
 
 ## Questions for review
 
-1. Installer: is the rendered text exactly your field's (label with the `(1/2)` suffix, `: `, mask, `_`)? Which maximum length?
+1. Installer: is the rendered text exactly your field's (label, ` (1/2)`/` (2/2)`, `: `, mask, `_`; nothing but the mask without a label)? Which maximum length?
 2. Installer: should a `SecretEntry` be refused in `manyui-document/1` for browser adapters (no product console asks for a secret), or allowed as public?
-3. DesktopApp: is "label, secret field, N characters" what a person relying on speech needs, or should the count be spoken only on request?
+3. DesktopApp (answered 2026-12-18, folded in above): count on presentation and on request only, a neutral cue per key, place as words, a fixed role word, errors without content, a headphones warning first.
