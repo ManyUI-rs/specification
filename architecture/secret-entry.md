@@ -1,6 +1,6 @@
 # Secret entry: a public role for a masked field
 
-Status: **proposal**, not implemented. DesktopApp's speech recommendation (2026-12-18) is folded in; the owner may still decide otherwise. Installer reviewed it on 2026-12-18 ("yes, we want it") and its changes are folded in: an exact `u32` count with no maximum, identity with today's text field in layout and style, public in `manyui-document/1`. Requirement: MUI-047.
+Status: **approved by Installer** on 2026-12-18 (design; code to be reviewed), not implemented. DesktopApp's speech recommendation (2026-12-18) is folded in; the owner may still decide otherwise. Installer reviewed it on 2026-12-18 ("yes, we want it") and its changes are folded in: an exact `u32` count with no maximum, identity with today's text field in layout and style, public in `manyui-document/1`. Requirement: MUI-047.
 
 ## Why
 
