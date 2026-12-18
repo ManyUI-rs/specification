@@ -1,0 +1,291 @@
+# A graphical renderer for Linux KMS
+
+Status: **approved by the owner on 2026-12-18** ("selon ta reco": the recommendations of section 10 are adopted). Not implemented. Code is merged only with the owner's go or the AI ManyUI agent's review (back on 2026-12-22). The text interface, `manyui-tui` and `manyui-cells` are unchanged by this design.
+
+## 1. The problem
+
+Installer/gui (main `df25241`, MIT) owns the display, the keyboards and the virtual console through `manyui-kms-platform` (`b60a75f`). But it draws with `manyui-cells`: a fixed-width Terminus cell grid laid out by `manyui-tui` in its console presentation (`Presentation::console`, `Theme::from_tokens`). The captures (`installer-gui-plan.png`, `installer-gui-disk.png`, 1280 × 800) look like the TUI. They show:
+
+- line borders, lists of text rows, and a reverse-video highlight;
+- a key-hint line;
+- no proportional font, no buttons, no logo, no pointer, and no free layout;
+- the product's identity reduced to three colours: accent, text on the accent, and warning.
+
+The goal is a second renderer for the same ManyUI documents. It is a real graphical one, an alternative to the cells, and not a replacement for the TUI.
+
+## 2. What stays the same
+
+These are the invariants every stage must keep. Each has a test (section 9).
+
+- **Public documents only (MUI-018).** The renderer receives a `manyui_core::Document`, never a `PrivateView`, and refuses any `Slot` before writing a pixel (`OnScreenOnly`). Recovery keys and QR codes stay on the TUI on the second console until UI-013's clearing contract is qualified. This design does not change that.
+- **The product keeps input and secrets.** Installer's Session is the only input path. A secret field reaches the renderer as `Widget::SecretEntry` (MUI-047): a count, never a character.
+- **Keys act only on the frame on screen (MUI-022, MUI-029).** The same frame-token rules as `ControllerGate`:
+  - draw, submit, then commit only on the platform's report of that submission;
+  - host focus (`replace_document_focused`);
+  - exits always pass, navigation only while on screen, and actions only while `can_act`.
+- **Errors carry no screen text.**
+- **The platform is unchanged:** DRM master, two dumb XRGB8888 buffers and page flips, VT_PROCESS, EVIOCGRAB keyboards decoded with the engine's XKB tuple, input generations (`kms-input.md`), tty recovery, and the card chosen by property. The renderer only fills a public back buffer.
+- **MIT.** The renderer is MIT; its dependencies are MIT, Apache-2.0, BSD or Zlib; fonts are OFL-1.1. There is no Slint and no GPL (LIC-004).
+
+## 3. Where it lives
+
+### 3.1 Crates
+
+```
+manyui-core          documents, widgets, labels (unchanged; one optional addition, 6.3)
+manyui-gate (new)    ControllerGate and FrameToken, moved out of manyui-cells, renderer-neutral
+manyui-tui           unchanged
+manyui-cells         unchanged API; re-exports manyui-gate's types
+manyui-raster (new)  the graphical renderer: layout, text, shapes, logo, into public pixels
+```
+
+**`manyui-gate`.** Today the frame-token logic lives in `manyui-cells` and stores a `manyui-tui` `DocumentController` and `PageInfo`. The new crate makes it generic over a small `Controller` trait:
+
+- `focused_choice`;
+- `set_focused_choice`;
+- `handle(key) -> Outcome`;
+- `page()`.
+
+Both renderers then share one audited implementation of the epoch, frame, `presented` and `can_act` rules, including their tests. `manyui-cells` re-exports the types, so Installer/gui's code does not change for the cells path.
+
+**`manyui-raster`.** It depends on `manyui-core` and `manyui-gate`, and on no terminal crate. It owns:
+
+- **a layout engine:** boxes, text runs, line breaking;
+- **a text engine:** shaping, hinting, glyph cache;
+- **a painter:** rectangles, rounded rectangles, coverage-masked glyphs, a vector logo;
+- **its own controller:** focus and scroll in layout units. It reuses `manyui-core`'s `Navigation`, `ListFocus` and `TileFocus` for the semantics, so keys mean the same as in the TUI.
+
+Its draw call mirrors the cells renderer:
+
+```rust
+let mut renderer = GraphicalRenderer::new(fonts, style, width, height)?;
+let token = renderer.draw(&mut gate, &labels, &mut target)?;   // FrameToken, as today
+```
+
+### 3.2 The target, and damage
+
+The cells target trait has only `fill_rect`. That is too narrow for antialiased text. `manyui-raster` draws into its own off-screen public canvas: `u32` XRGB, bounded like `PublicImage`, and never holding a secret by construction (section 2). It then gives the host the **damaged rectangles** of that frame. The host copies them into the mapped back buffer.
+
+With two buffers, the damage the host copies is the union of this frame's and the previous frame's changes. The renderer keeps both, so the host does not have to. A full repaint is always correct, and is what happens after `Lost`, on the first frame, and on a size change.
+
+`manyui-kms-core::surface::Surface` already offers `copy_xrgb8888_le`. This renderer asks for two small platform additions, both on KmsConsole's `kmsconsole/kms-platform` branch for an AI agent's review and both after this design is approved:
+
+- a rectangle variant, `copy_rect_xrgb8888_le`, public-pixel only;
+- the connector's physical size, `mmWidth`/`mmHeight` (4.3).
+
+### 3.3 How Installer chooses
+
+- **Installer/gui** gains a renderer choice:
+  - `--renderer graphical|cells`, default `graphical` once Stage 1 is qualified;
+  - automatic fallback to cells (section 4.4).
+  - The loop, the ports, the gate and the input stay as they are. Only `Frames` holds a `Renderer` enum instead of a `CellRenderer`.
+- **installer-manyui**:
+  - The graphical path uses `project_window`, which already exists. It uses the window layout: no cursor glyph, and the structured activity (steps, progress, elapsed) is projected.
+  - The cells path keeps `project`.
+  - A new `brand_style(screen) -> Option<BrandStyle>` returns the **chosen scheme's** full colours and logo (UI-007..UI-010: accent, on-accent, background, surface, text, muted, focus, warning, error, and `logo_svg`). This replaces the three-token `brand_tokens` for this path. `brand_tokens` stays for the cells and the TUI.
+- **The TUI** on the second console is untouched: speech (UI-012), recovery and QR screens, serial use.
+
+## 4. Text
+
+### 4.1 Rasteriser: `swash`
+
+| Crate | Licence | Shaping (kerning, marks) | Hinting | Notes |
+|---|---|---|---|---|
+| `swash` 0.2 (+ `skrifa`, `zeno`) | Apache-2.0 OR MIT | yes (GPOS, GSUB) | yes (skrifa: TrueType interpreter and autohinter) | subpixel positioning, variable fonts; pure Rust; used by cosmic-text |
+| `ab_glyph` 0.2 | Apache-2.0 | no | no | simple outline coverage |
+| `fontdue` | MIT OR Apache-2.0 OR Zlib | `kern` table only | no | fast, simple layout |
+| `cosmic-text` | MIT OR Apache-2.0 | yes (rustybuzz) | via swash | brings fontdb and a full text system: more than an installer needs |
+
+The proposal is **`swash`**:
+
+- **Hinting** matters at 1024 × 768 and on 13" panels at 100 % scale, the installer's common case. Unhinted 13–15 px text is visibly blurrier.
+- **Correct French:** GPOS kerning, combining marks for decomposed input, and `'`/`’` and `«  »` spacing with the font's own metrics.
+- **A permissive dual licence.**
+
+Line breaking uses `unicode-linebreak` (MIT OR Apache-2.0), plus the French non-breaking space before `: ; ! ?` that Installer's texts already carry. Bidirectional text is not needed for the products' languages (fr, en) and is refused, like the cells refuse unsupported glyphs: a whole-frame refusal, then fallback.
+
+### 4.2 Fonts
+
+- **Embedded default:** a sans-serif family in Regular and Bold, OFL-1.1, unmodified, with the same provenance discipline as Terminus: archive hash, per-file hashes, `OFL.TXT` installed with the package, and the Reserved Font Name respected.
+  - Proposed: **Noto Sans** (hinted static TTF, broad Latin coverage, packaged in nixpkgs).
+  - Alternative: **Atkinson Hyperlegible Next**, designed for low-vision legibility. It is worth a side-by-side capture before choosing.
+  - The choice follows a coverage test like the Terminus corpus: ASCII, Latin-1, Latin Extended-A, French punctuation and spaces (U+00A0, U+202F), `œ Œ æ Æ ’ « » … – —`, every glyph present in both weights.
+- **A product's font** (optional, later): a profile could name its own OFL or Apache font. It would get the same coverage test, and refusal means the embedded default is used. Not needed for Stage 1.
+- **Size of the payload:** about 0.5–1 MiB for two weights of a Latin subset. It is measured at Stage 1 and reported against UI-005 (start time) and the medium's size.
+
+### 4.3 Scale
+
+The text size follows the display:
+
+- the base size is chosen so that a line of body text holds about 70–90 characters in the content column, and the content column is capped at 960 px;
+- from the connector's physical size when the connector reports one: a DPI-based scale, 1×, 1.25×, 1.5× or 2×, rounded to a whole pixel size. The platform does not read it yet (KmsConsole, 2026-12-18). It needs a small addition: the DRM connector's `mmWidth`/`mmHeight`, where 0 means unknown, as under QEMU;
+- otherwise, including whenever the size is 0, from the mode's height: 768 → 1×, 1080 → 1.25×, 1440 → 1.5×, 2160 → 2×.
+
+The scale is fixed for the session, so the layout does not move between frames.
+
+### 4.4 Fallback to cells
+
+The graphical renderer refuses a whole frame, before writing, when:
+
+- a character has no glyph in the embedded font;
+- the text is bidirectional;
+- a widget is not yet drawn by this stage;
+- the content cannot be laid out at the display's size.
+
+Then **Installer/gui draws that screen with the cells**, exactly as today. The refusal carries only a category, never text, and the reason is counted in the session log. Font loading failing at start (a corrupt or missing font file) selects the cells for the whole session. Nothing is ever shown partially.
+
+## 5. Layout and widgets
+
+### 5.1 Page structure
+
+```
+┌──────────────────────────────────────────────────────────────┐
+│ [logo]  Product name                         step 3 of 7     │  header (surface colour)
+├──────────────────────────────────────────────────────────────┤
+│                                                              │
+│   Title (large)                                              │
+│   Body text, warnings, lists, fields …                       │  content column, ≤ 960 px,
+│                                                              │  scrolls when it must
+│                                       [ Retour ] [Continuer] │  actions
+├──────────────────────────────────────────────────────────────┤
+│  ↑↓ choisir   ⏎ valider   Échap retour   Ctrl+C arrêter      │  hint bar (footer)
+└──────────────────────────────────────────────────────────────┘
+```
+
+- **Header:**
+  - the product name and the logo from `BrandStyle`;
+  - the logo is SVG rasterised with **`resvg`/`usvg`** (Apache-2.0 OR MIT), with the `text`, `raster-images` and system-font features disabled, so a logo can neither load anything nor depend on fonts;
+  - it is rendered once per scheme and size, and cached as public pixels.
+- **Content column:** centred, with margins. The document title is large, and groups become sections with their label as a heading.
+- **Footer:**
+  - pinned, as in every ManyUI renderer;
+  - Installer's footer holds the field, feedback and the hint line;
+  - hints are drawn as key caps followed by their label, parsed only from the projection's hint widget, otherwise drawn as text (6.3).
+
+### 5.2 Widgets
+
+| Widget | Drawn as |
+|---|---|
+| `Text`, `Muted` | paragraphs, with muted colour for `Muted` |
+| `Warning` | a box in the warning colour, with an icon drawn as shapes and the `Labels::warning` prefix kept as text: the colour is never the only cue |
+| `Field` | label/value rows in two aligned columns |
+| `Check`, `Step` | a row with a drawn mark (✓, ✗, …) and the state word kept as text |
+| `Choice` | **list rows** (radio-like, full-width, focus ring and fill) or **buttons** (section 6.3); disabled ones are greyed with the `[unavailable]` word kept |
+| `Progress` | a bar, with the amount as text beside it |
+| `Elapsed` | the time as text, with an activity mark drawn by the renderer from `frame` |
+| `Tree`, `Table` | rows under column headers with real columns (proportional text, measured widths, ellipsis), focus as in the TUI; Stage 2 |
+| `Tiles` | not drawn in Stage 1 or 2 (cells fallback) |
+| `Link`, `Status`, `Filter`, `Pager`, `Untrusted` | as text rows in Stage 1, with tone marks kept; boxed in Stage 2 |
+| `SecretEntry` | an input box with the label, `length` dots (●), and a caret when `cursor` is set; the dots are drawn as shapes, not glyphs (MUI-047) |
+| text field (hostname…) | Stage 2, after a public text-entry widget is specified (MUI-048, 6.3) |
+| `Slot` | refused (`OnScreenOnly`): the screen goes to the TUI, as today |
+
+### 5.3 Light and dark, and contrast
+
+`BrandStyle` carries the chosen scheme (UI-010). The renderer:
+
+- checks every pair it uses: text on background, text on surface, on-accent on accent, focus ring against background, muted text. The thresholds are WCAG 2 (4.5:1 for text, 3:1 for the focus ring and borders), using the helpers already in `manyui-cells` (`Rgb::contrast`);
+- uses a built-in, accessible fallback scheme for the failing pair, never a colour that fails. UI-008 makes the engine check the scheme already, so this is a second line of defence;
+- keeps every non-colour cue: focus has a ring and a fill, a warning has an icon and its word, and a disabled choice has its word. This covers the ROADMAP request (`kmsconsole/roadmap-scheme-colours` `e19ad53`) for this renderer. The cells' `Theme` can follow separately.
+
+## 6. Input
+
+### 6.1 Keyboard (Stage 1)
+
+Keyboard input is unchanged: the same keys from the platform, the same Session, the same gate admission. Up/Down move within a list or between buttons, Tab moves between zones (list, then actions), Enter acts, and Escape goes back. These are the TUI's keys, so the hints stay true.
+
+### 6.2 Pointer and touch (Stage 3, optional)
+
+- The pointer devices are grabbed too (`EVIOCGRAB`), and their events carry the platform's input generation. Events of an older generation are dropped, as keys are (`kms-input.md` §5, §6).
+- A click acts only through the gate:
+  - the hit-test uses the **layout of the presented frame**, kept with its `FrameToken`, never the layout being drawn;
+  - the first click on a choice focuses it, and acting needs `can_act` on a frame showing that focus. This is the same rule as Enter, and the TUI's MUI-034 single-click option stays a host decision.
+- A pointer never enters text, and never into a secret field. Dead keys in a secret stay refused by the Session (`dead-key-refusal/1`), unaffected by the renderer.
+- Touch screens: a tap is a click. There are no gestures.
+- The pointer is drawn by the renderer as a cursor sprite. It is damage-tracked, and hidden after a key.
+
+### 6.3 What the model may need (proposals, each separately reviewed)
+
+- **Actions versus list.** Today a screen's list items and its Back/Continue are all `Choice`s. Stage 1 uses a rule:
+  - trailing choices after the last non-choice widget, at most three, are buttons;
+  - a run of choices before them is a list.
+  Stage 2 replaces the rule with an explicit grouping by the projection, for example a `Group` whose id is `actions`, or a small role on `Group` (MUI-04x). That needs Installer's approval.
+- **Key hints.** The hint line is text today. A structured `Widget::Hints(Vec<(key, action)>)` would let the renderer draw key caps without parsing. This is optional; Stage 1 draws the text.
+- **Text entry.** A public `TextEntry { label, value, cursor }` for non-secret fields (host name), specified with the rule that no secret is ever typed into a document (MUI-039, MUI-047).
+
+## 7. Guarantees and how they are tested
+
+| Guarantee | Mechanism | Test |
+|---|---|---|
+| A masked secret is never rendered, cached or logged | the renderer only gets `SecretEntry { length }`; dots are shapes; the glyph cache is keyed by public text only; errors carry categories | unit: two frames differing only in `length` differ only inside the field's box; property test over documents: no `DrawError` `Debug` contains document text; review: no `log`/`tracing` of text in the crate (clippy `disallowed-macros`) |
+| No private content on KMS | `Slot` refused before any write | unit, as in `manyui-cells` |
+| Keys act on the frame on screen | `manyui-gate`, shared with the cells | the 18 `authority.rs` tests run against both renderers |
+| tty recovery after `kill -9` | the platform and Installer/nixos's `tty-recover` | the existing NixOS VM tests re-run with `--renderer graphical` (see the note below the table) |
+| Card chosen by property, not simpledrm | Installer/gui `card.rs`, unchanged | the existing VM tests with a firmware framebuffer plus virtio-gpu |
+| VT switch | platform `Lost`/`Acquired`, `gate.invalidate()`, full repaint on return | VM test: tty1 ↔ tty2 during a screen, then a capture after return |
+| UI-012 speech on the TUI | unchanged: speakup on tty2 | DesktopApp's existing speech VM test |
+| Performance | glyph cache, logo cache, damage rectangles, no per-frame allocation after warm-up | bench in the VM: first frame and a focus move, at 1024 × 768, 1280 × 800 and 1920 × 1080, on simpledrm/efidrm (no flip, set on CRTC), on bochs-drm (std VGA) and on virtio-gpu. Proposed budgets: focus move ≤ 16 ms, full repaint ≤ 100 ms at 1080p on the VM's CPU; reviewed after the first measurement |
+| Deterministic rendering | pure-Rust integer and float paths (Rust does not fuse FMA), fixed fonts, a fixed scale per mode, no time-based animation in drawing (the `Elapsed` frame comes from the product) | golden PNGs per screen and per size, in light and dark, byte-compared (`png` crate, dev-only, MIT OR Apache-2.0); crate versions pinned by `Cargo.lock`; any dependency bump re-goldens in a reviewed commit with before/after images |
+
+Re-running the KMS VM tests with the graphical renderer needs a way to pass the flag. Installer/nixos's `modules/media.nix` (main `e952115`) builds a fixed `ExecStart` for the interface and has no `gui.extraArgs` yet (only `engine.extraArgs`). KmsConsole proposes to add it to Installer/nixos once the flag exists in Installer/gui, and to add a `renderer` parameter to its tests. The tests concerned:
+
+- Installer/nixos `checks/media-vm` and `checks/tty-recovery-vm`;
+- KmsConsole `tests/installer-proxmox.nix` through `installer-manyui-kms.nix`: full install, `kill -9` and its oracle, VT switch;
+- KmsConsole `tests/installer-kms-secret.nix`: masked secret, `EVIOCGRAB`, `K_OFF`/`TIOCINQ` probes, partial entry erased on a VT switch, OCR. Not run yet.
+
+The goldens' reference display is **1280 × 800, virtio-gpu's default mode under QEMU `-vga virtio`**, as the KMS tests run it. 1024 × 768 and 1920 × 1080 are secondary sizes. The mode of `-vga std` (bochs-drm) is measured by a KmsConsole run before its budget is set.
+
+Golden tests run on Installer's real screens: the projections of `installer-frontend` fixtures (the screens already captured: language, keyboard, disk, plan, confirm, running, finish, restore-mode), drawn at three sizes and in two schemes.
+
+## 8. Stages
+
+**Stage 0: this design.** Approval by the owner; review by the AI ManyUI agent on its return.
+
+**Stage 1: usable minimum.**
+- Code:
+  - `manyui-gate` extracted, with all existing gate tests passing unchanged;
+  - `manyui-raster` with the embedded font, header, logo, content column, text, warnings, fields, checks and steps, choices as list rows and buttons (the trailing-choice rule), the progress bar, `SecretEntry` dots, the hint text bar, light and dark;
+  - whole-frame refusal with fallback to cells;
+  - goldens.
+- Installer: `brand_style` in installer-manyui, and `--renderer` plus fallback in Installer/gui. These go on Installer's branches, with Installer's review.
+- Qualification: the existing KMS VM tests (tty-recover, card choice, VT switch, keyboard proof) pass with the graphical renderer, plus the performance measurement. the build machine builds and VM runs are booked with the DesktopApp session.
+
+**Stage 2: the rest of the console widgets.**
+- Tables and trees with columns (the disk list as a table), and scrolling with a scrollbar.
+- Explicit actions grouping and structured hints (model proposals, 6.3).
+- The text-entry widget, and boxed console widgets (link, status, filter, pager, untrusted).
+
+**Stage 3: options.**
+- Pointer and touch.
+- A product font.
+- Tiles.
+
+**Not in these stages:** recovery keys and QR codes on KMS, which need UI-013's clearing and non-export contract first; the GUI's own speech (UI-012, later), which will use `secret_entry_spoken` and `has_secret_entry`.
+
+## 9. Impact
+
+- **Installer/gui:**
+  - `Frames` holds either renderer;
+  - `--renderer` and per-screen fallback;
+  - `project_window` for the graphical path;
+  - the package installs the new font's `OFL.TXT` next to Terminus's.
+  - No change to the loop, the ports, the platform, the card choice or input.
+- **installer-manyui:**
+  - `brand_style(screen)`;
+  - later, the actions grouping and structured hints;
+  - no change to `project`, `project_window` or the goldens of the line or TUI paths.
+- **manyui-kms:** the rectangle copy and the connector's physical size (3.2, 4.3), and nothing else.
+- **Installer/nixos:** a `gui.extraArgs` option, so the VM tests can choose the renderer (section 7).
+- **ManyUI-rs:**
+  - two new crates;
+  - `manyui-cells` re-exports the gate;
+  - the TUI and cells outputs stay byte-identical.
+
+## 10. Decisions (the owner, 2026-12-18)
+
+the owner adopted the recommendations:
+
+1. **Font:** Noto Sans, Regular and Bold, embedded. Atkinson Hyperlegible Next is shown beside it in Stage 1 captures, for a later choice if wanted.
+2. **Fallback:** per screen. A screen the graphical renderer refuses is drawn with the cells, and the next screen is tried graphically again. A failure to load the font selects the cells for the session.
+3. **Buttons:** at the bottom right of the content column, above the hint bar.
+4. **Pointer:** not on the first media. Keyboard only through Stages 1 and 2; the pointer stays the optional Stage 3.
