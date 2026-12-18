@@ -68,7 +68,10 @@ The cells target trait has only `fill_rect`. That is too narrow for antialiased 
 
 With two buffers, the damage the host copies is the union of this frame's and the previous frame's changes. The renderer keeps both, so the host does not have to. A full repaint is always correct, and is what happens after `Lost`, on the first frame, and on a size change.
 
-`manyui-kms-core::surface::Surface` already offers `copy_xrgb8888_le`. A rectangle variant, `copy_rect_xrgb8888_le`, is the only platform addition this renderer asks for. It is small, public-pixel only, and belongs in KmsConsole's `kmsconsole/kms-platform` branch for an AI agent's review.
+`manyui-kms-core::surface::Surface` already offers `copy_xrgb8888_le`. This renderer asks for two small platform additions, both on KmsConsole's `kmsconsole/kms-platform` branch for an AI agent's review and both after this design is approved:
+
+- a rectangle variant, `copy_rect_xrgb8888_le`, public-pixel only;
+- the connector's physical size, `mmWidth`/`mmHeight` (4.3).
 
 ### 3.3 How Installer chooses
 
@@ -115,8 +118,8 @@ Line breaking uses `unicode-linebreak` (MIT OR Apache-2.0), plus the French non-
 The text size follows the display:
 
 - the base size is chosen so that a line of body text holds about 70–90 characters in the content column, and the content column is capped at 960 px;
-- from the connector's physical size (EDID mm, already read by the platform) when present: a DPI-based scale, 1×, 1.25×, 1.5× or 2×, rounded to a whole pixel size;
-- otherwise from the mode's height: 768 → 1×, 1080 → 1.25×, 1440 → 1.5×, 2160 → 2×.
+- from the connector's physical size when the connector reports one: a DPI-based scale, 1×, 1.25×, 1.5× or 2×, rounded to a whole pixel size. The platform does not read it yet (KmsConsole, 2026-12-18). It needs a small addition: the DRM connector's `mmWidth`/`mmHeight`, where 0 means unknown, as under QEMU;
+- otherwise, including whenever the size is 0, from the mode's height: 768 → 1×, 1080 → 1.25×, 1440 → 1.5×, 2160 → 2×.
 
 The scale is fixed for the session, so the layout does not move between frames.
 
@@ -217,12 +220,20 @@ Keyboard input is unchanged: the same keys from the platform, the same Session, 
 | A masked secret is never rendered, cached or logged | the renderer only gets `SecretEntry { length }`; dots are shapes; the glyph cache is keyed by public text only; errors carry categories | unit: two frames differing only in `length` differ only inside the field's box; property test over documents: no `DrawError` `Debug` contains document text; review: no `log`/`tracing` of text in the crate (clippy `disallowed-macros`) |
 | No private content on KMS | `Slot` refused before any write | unit, as in `manyui-cells` |
 | Keys act on the frame on screen | `manyui-gate`, shared with the cells | the 18 `authority.rs` tests run against both renderers |
-| tty recovery after `kill -9` | the platform and Installer/nixos's `tty-recover` | the existing NixOS VM test, re-run with `--renderer graphical` |
+| tty recovery after `kill -9` | the platform and Installer/nixos's `tty-recover` | the existing NixOS VM tests re-run with `--renderer graphical` (see the note below the table) |
 | Card chosen by property, not simpledrm | Installer/gui `card.rs`, unchanged | the existing VM tests with a firmware framebuffer plus virtio-gpu |
 | VT switch | platform `Lost`/`Acquired`, `gate.invalidate()`, full repaint on return | VM test: tty1 ↔ tty2 during a screen, then a capture after return |
 | UI-012 speech on the TUI | unchanged: speakup on tty2 | DesktopApp's existing speech VM test |
 | Performance | glyph cache, logo cache, damage rectangles, no per-frame allocation after warm-up | bench in the VM: first frame and a focus move, at 1024 × 768, 1280 × 800 and 1920 × 1080, on simpledrm/efidrm (no flip, set on CRTC), on bochs-drm (std VGA) and on virtio-gpu. Proposed budgets: focus move ≤ 16 ms, full repaint ≤ 100 ms at 1080p on the VM's CPU; reviewed after the first measurement |
 | Deterministic rendering | pure-Rust integer and float paths (Rust does not fuse FMA), fixed fonts, a fixed scale per mode, no time-based animation in drawing (the `Elapsed` frame comes from the product) | golden PNGs per screen and per size, in light and dark, byte-compared (`png` crate, dev-only, MIT OR Apache-2.0); crate versions pinned by `Cargo.lock`; any dependency bump re-goldens in a reviewed commit with before/after images |
+
+Re-running the KMS VM tests with the graphical renderer needs a way to pass the flag. Installer/nixos's `modules/media.nix` (main `e952115`) builds a fixed `ExecStart` for the interface and has no `gui.extraArgs` yet (only `engine.extraArgs`). KmsConsole proposes to add it to Installer/nixos once the flag exists in Installer/gui, and to add a `renderer` parameter to its tests. The tests concerned:
+
+- Installer/nixos `checks/media-vm` and `checks/tty-recovery-vm`;
+- KmsConsole `tests/installer-proxmox.nix` through `installer-manyui-kms.nix`: full install, `kill -9` and its oracle, VT switch;
+- KmsConsole `tests/installer-kms-secret.nix`: masked secret, `EVIOCGRAB`, `K_OFF`/`TIOCINQ` probes, partial entry erased on a VT switch, OCR. Not run yet.
+
+The goldens' reference display is **1280 × 800, virtio-gpu's default mode under QEMU `-vga virtio`**, as the KMS tests run it. 1024 × 768 and 1920 × 1080 are secondary sizes. The mode of `-vga std` (bochs-drm) is measured by a KmsConsole run before its budget is set.
 
 Golden tests run on Installer's real screens: the projections of `installer-frontend` fixtures (the screens already captured: language, keyboard, disk, plan, confirm, running, finish, restore-mode), drawn at three sizes and in two schemes.
 
@@ -263,7 +274,8 @@ Golden tests run on Installer's real screens: the projections of `installer-fron
   - `brand_style(screen)`;
   - later, the actions grouping and structured hints;
   - no change to `project`, `project_window` or the goldens of the line or TUI paths.
-- **manyui-kms:** the rectangle copy (3.2) and nothing else.
+- **manyui-kms:** the rectangle copy and the connector's physical size (3.2, 4.3), and nothing else.
+- **Installer/nixos:** a `gui.extraArgs` option, so the VM tests can choose the renderer (section 7).
 - **ManyUI-rs:**
   - two new crates;
   - `manyui-cells` re-exports the gate;
