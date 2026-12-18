@@ -1,6 +1,6 @@
 # A graphical renderer for Linux KMS
 
-Status: **design for the owner's approval**, requested on 2026-12-18 (relayed by the KmsConsole session). Nothing is implemented. Nothing is merged without the owner's go or the AI ManyUI agent's review (back on 2026-12-22). The text interface, `manyui-tui` and `manyui-cells` are unchanged by this design.
+Status: **approved by the owner on 2026-12-18** ("selon ta reco": the recommendations of section 10 are adopted). Not implemented. Code is merged only with the owner's go or the AI ManyUI agent's review (back on 2026-12-22). The text interface, `manyui-tui` and `manyui-cells` are unchanged by this design.
 
 ## 1. The problem
 
@@ -281,9 +281,11 @@ Golden tests run on Installer's real screens: the projections of `installer-fron
   - `manyui-cells` re-exports the gate;
   - the TUI and cells outputs stay byte-identical.
 
-## 10. Questions for the owner
+## 10. Decisions (the owner, 2026-12-18)
 
-1. Should Stage 1's default font be Noto Sans or Atkinson Hyperlegible Next? I can propose both as captures once Stage 1 draws.
-2. Is cells fallback per screen acceptable, a graphical screen next to a cell screen in one session? Or should it be per session only, all cells as soon as one screen is refused?
-3. Should the action buttons sit at the bottom right of the content (proposed), or in the footer bar?
-4. Should the pointer (Stage 3) be in scope for the first media, or keyboard only?
+the owner adopted the recommendations:
+
+1. **Font:** Noto Sans, Regular and Bold, embedded. Atkinson Hyperlegible Next is shown beside it in Stage 1 captures, for a later choice if wanted.
+2. **Fallback:** per screen. A screen the graphical renderer refuses is drawn with the cells, and the next screen is tried graphically again. A failure to load the font selects the cells for the session.
+3. **Buttons:** at the bottom right of the content column, above the hint bar.
+4. **Pointer:** not on the first media. Keyboard only through Stages 1 and 2; the pointer stays the optional Stage 3.
