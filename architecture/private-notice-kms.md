@@ -99,7 +99,8 @@ impl GraphicalRenderer {
   - lines break at spaces only;
   - the glyph IDs and positions are kept in `Zeroizing` buffers sized before they are filled;
   - any other character refuses the frame (`DrawError::PrivateText`), and the refusal fails closed (see below).
-- **The glyph cache** holds coverage masks keyed by weight, glyph ID and size: renderings of the font, not of the text. The key's alphabet is fixed (modhex), so which glyphs are cached reveals nothing. The cache is shared, and it never records order or position.
+- **The glyph cache** holds coverage masks keyed by weight, glyph ID and size: renderings of the font, not of the text. The cache is shared, and it never records order or position. `draw_private` renders the whole private alphabet (ASCII letters, digits, `-` and space, bold, at the heading size) before the first slot, so that what the cache holds does not depend on the key, not even on its set of characters (Installer's review, 2026-12-19).
+- **Whole or not at all.** A private page that would scroll is refused (`DrawError::TooSmall`): the key and its QR code are never shown in part (Installer's review: the notice requires the full view).
 - **The QR code** is drawn as squares straight from the module matrix:
   - integer module size, at least 4 px;
   - a quiet zone of 4 modules;
@@ -139,6 +140,11 @@ The KMS platform (`manyui-kms-platform`, branch `kmsconsole/kms-platform`) alrea
    - A test scans the platform's sources and its `drm` dependency's call sites for them.
    - The card is opened `O_CLOEXEC`.
 6. **Process hygiene while a private screen exists.** Both the dumb-buffer mappings and the `PrivateFrame` get `MADV_DONTFORK` and `MADV_DONTDUMP`, and the `PrivateFrame` is `mlock`ed. The process is not dumpable (`PR_SET_DUMPABLE` 0) for its whole life. The GUI spawns no process.
+   - **Who does it.** The platform does it, not `manyui-raster`, which stays free of `unsafe` and system calls. This is a deviation from the first text, agreed with Installer on 2026-12-19.
+   - **What the frame gives.** `PrivateFrame::memory()` gives the frame's whole 4 KiB pages: an address and a length, both multiples of 4096. The frame's pixels start on a page boundary, inside an allocation one page larger, so these pages belong to the frame alone. An `madvise` or `mlock` on them never touches another allocation, even under a zeroing allocator that packs small blocks.
+   - **What the platform SHALL do.** Before the first private draw, the platform (`manyui-kms`, or the host through it) SHALL apply `mlock`, `MADV_DONTFORK` and `MADV_DONTDUMP` to exactly that range, and fail closed if any call fails.
+   - **At the end.** After the frame's last wipe, the platform SHALL undo the flags before the frame's memory goes back to the allocator: `munlock`, then `MADV_DOFORK` and `MADV_DODUMP`. Otherwise the freed pages, still locked and excluded from forks, would be reused by other allocations. A frame kept for the whole process is undone at exit.
+   - **How it is tested.** `manyui-kms`'s test checks that the range is `Locked` in `/proc/self/smaps` and that its `VmFlags` include `dd` and `dc`, and that the flags are gone after the frame is released.
 7. **Before dropping master,** at a console loss and at exit, the GUI has presented a blank frame and wiped both buffers (item 2). This also holds at a normal exit with no private screen, so that the next DRM client (fbcon, another program) never receives a buffer or a scanout that held the key.
 8. **When the process dies without running its wipes** (`kill -9`, a crash):
    - the kernel releases master and frees the dumb buffers;
@@ -153,7 +159,7 @@ The KMS platform (`manyui-kms-platform`, branch `kmsconsole/kms-platform`) alrea
 | protocol line buffer, `Question`, `Screen` lines and `Qr`, transient copies of the protocol decode (`serde_json::Value`) | Installer (Session, frontend) | after the acknowledgement, on cancel, at session end and exit; transient copies when freed | `Zeroizing` and drop zeroize, the zeroing allocator for transient copies (Installer's kms-input.md §8, checked by the VM memory scan) |
 | `PrivateView` (`OnScreen` text and matrix) | the host | the same | `Zeroizing` in `manyui-core` |
 | private layout: glyph IDs and positions | `manyui-raster` | at the end of each draw | `Zeroizing`, sized before filling |
-| `PrivateFrame` | `manyui-raster`, held by the host | on leave, on console loss, at drop | `zeroize`, `mlock`, `MADV_DONTFORK`/`DONTDUMP` |
+| `PrivateFrame` | `manyui-raster`, held by the host | on leave, on console loss, at drop | `zeroize` of the whole allocation; `mlock`, `MADV_DONTFORK`/`DONTDUMP` on its whole pages, applied by the platform from `memory()` (item 6) |
 | two dumb buffers | `manyui-kms` | on leave, on console loss, at teardown | blank flip, then `zeroize` of the mapping |
 | the same pages after a `kill -9` | the kernel | when freed | `init_on_free=1` (system memory); per-driver qualification (video memory) |
 | display-path copies (shadow buffers, firmware framebuffer, virtio host resource) | the driver | by the blank flip | per driver, recorded in qualification |
