@@ -1,6 +1,6 @@
 # A private notice on KMS: the recovery key and its QR code
 
-Status: **proposal**, 2026-12-19, not reviewed, not implemented. Asked for by Installer after the owner's decision of 2026-12-19: the KMS interface shows the LUKS recovery key itself (Installer UI-013, ASK-005). Requirement: MUI-050. Until it is implemented and qualified, nothing changes: `manyui-raster` and `manyui-cells` refuse any `Slot` (`DrawError::OnScreenOnly`), and Installer's KMS interface refuses the screen.
+Status: **proposal**, 2026-12-19, with DesktopApp's test points folded in; not reviewed by Installer, not implemented. Asked for by Installer after the owner's decision of 2026-12-19: the KMS interface shows the LUKS recovery key itself (Installer UI-013, ASK-005). Requirement: MUI-050. Until it is implemented and qualified, nothing changes: `manyui-raster` and `manyui-cells` refuse any `Slot` (`DrawError::OnScreenOnly`), and Installer's KMS interface refuses the screen.
 
 ## Why
 
@@ -45,6 +45,12 @@ Not in scope:
   - when the session ends;
   - at exit;
   - on a console loss, temporarily: it is redrawn on the return.
+- **On the return from another console:**
+  - before the acknowledgement, the GUI redraws the notice from the `PrivateView` it holds. The engine does not resend it, and a new acknowledgement is not asked for, since none was given yet;
+  - after the acknowledgement, the `PrivateView` is gone and the GUI draws the current public screen. The key can never come back: no stale buffer is ever presented, because both buffers were wiped when the console was left.
+- **If the GUI is killed** (`kill -9`) while the notice is up, none of its wipes run. The kernel and the medium then carry the guarantee (see `manyui-kms`, items 7 and 8):
+  - the Session does not resurrect the notice in the TUI, which gets `session.busy` or a new session, per Installer's spec;
+  - tty1 after `tty-recover` shows no part of the key.
 
 The `RasterController` already gives this: one enabled choice, focused first; Previous and Next change nothing; Activate selects it; Cancel exits. No new key is needed.
 
@@ -133,7 +139,12 @@ The KMS platform (`manyui-kms-platform`, branch `kmsconsole/kms-platform`) alrea
    - A test scans the platform's sources and its `drm` dependency's call sites for them.
    - The card is opened `O_CLOEXEC`.
 6. **Process hygiene while a private screen exists.** Both the dumb-buffer mappings and the `PrivateFrame` get `MADV_DONTFORK` and `MADV_DONTDUMP`, and the `PrivateFrame` is `mlock`ed. The process is not dumpable (`PR_SET_DUMPABLE` 0) for its whole life. The GUI spawns no process.
-7. **The medium** (Installer/nixos) should boot with `init_on_free=1`, so that pages freed by the kernel after the process (dumb buffers included) are zeroed.
+7. **Before dropping master,** at a console loss and at exit, the GUI has presented a blank frame and wiped both buffers (item 2). This also holds at a normal exit with no private screen, so that the next DRM client (fbcon, another program) never receives a buffer or a scanout that held the key.
+8. **When the process dies without running its wipes** (`kill -9`, a crash):
+   - the kernel releases master and frees the dumb buffers;
+   - the medium (Installer/nixos) SHALL boot with `init_on_free=1`, so that freed system-memory pages, the dumb buffers of shmem-backed drivers (virtio-gpu, simpledrm, i915 on shared memory) included, are zeroed before reuse;
+   - the next DRM client, `tty-recover` and fbcon, then draws over the scanout.
+   - Dumb buffers in video memory (amdgpu, nouveau on VRAM) are not covered by `init_on_free`. Whether their driver clears a new allocation is a point of each driver's qualification; a driver that does not is not qualified.
 
 ## The inventory
 
@@ -144,6 +155,7 @@ The KMS platform (`manyui-kms-platform`, branch `kmsconsole/kms-platform`) alrea
 | private layout: glyph IDs and positions | `manyui-raster` | at the end of each draw | `Zeroizing`, sized before filling |
 | `PrivateFrame` | `manyui-raster`, held by the host | on leave, on console loss, at drop | `zeroize`, `mlock`, `MADV_DONTFORK`/`DONTDUMP` |
 | two dumb buffers | `manyui-kms` | on leave, on console loss, at teardown | blank flip, then `zeroize` of the mapping |
+| the same pages after a `kill -9` | the kernel | when freed | `init_on_free=1` (system memory); per-driver qualification (video memory) |
 | display-path copies (shadow buffers, firmware framebuffer, virtio host resource) | the driver | by the blank flip | per driver, recorded in qualification |
 | glyph cache | `manyui-raster` | never needed | font renderings only, no order |
 | stack temporaries, registers, CPU caches | — | not guaranteed | a stated limit, as in Installer's SEC-005 history |
@@ -176,12 +188,29 @@ The GUI then shows a public screen saying that the recovery key cannot be shown 
 - The source scan for PRIME and flink.
 - No handle or fd in the public API (a compile-time check of the exported items).
 
-**VM test** (Installer/nixos, run by DesktopApp on the build machine), with a marker key:
-1. Acknowledge, then:
-   - QEMU `screendump` shows no marker glyphs;
-   - a scan of the GUI process's memory (`/proc/<pid>/mem`, as root, in the test) finds neither the marker string nor its modhex groups;
-   - the journal, dmesg, `/run` and `/tmp` hold none of it either.
-2. The same after a Ctrl+Alt+F2 and back while the notice is up: the notice is redrawn, and the scan made while away finds no marker in the dumb buffers' mappings.
+**VM test** (Installer/nixos, `installerKmsInstall`, run by DesktopApp on the build machine). With DesktopApp's points of 2026-12-19:
+
+1. **The key shown is the key enrolled.** The engine generates the key, and no product hook seeds it. So the test:
+   - reads it from the screen: decodes the QR in a `screendump` (zbar), and checks it against the OCR of the printed text;
+   - opens the LUKS recovery slot with it (`cryptsetup open --test-passphrase`, the key on stdin, never in argv);
+   - uses it, once proved, as the marker of every scan below.
+2. **After the acknowledgement**, nothing holds it:
+   - a `screendump` shows neither the QR nor the text, also after a forced redraw;
+   - `/proc/<pid>/mem` scans of the GUI, the engine and the TUI if running find neither the key nor its modhex groups;
+   - `/dev/vcs1`…`12` and `/dev/vcsa*` do not hold it;
+   - the journal, dmesg, `session.log`, and files under `/run`, `/tmp`, `/var` and `/etc` (DesktopApp's SEC-003 sweep) do not hold it;
+   - the softsynth has not spoken it: the GUI never speaks it (speech of the key stays with the TUI, if the person chose it, UI-012);
+   - `/run/installer/keys/luks.key` is gone, already before the notice (Installer 7a60d92).
+3. **Ctrl+Alt+F2 and back while the notice is up:**
+   - on tty2, a `screendump` and `/dev/vcs2` show no key;
+   - the `EVIOCGRAB` probe is free while away and `EBUSY` once back;
+   - the memory scan made while away finds the key only in the `PrivateView` and in Installer's Session copies, and never in a dumb-buffer mapping or the `PrivateFrame`;
+   - on return, the notice is redrawn from the GUI's `PrivateView` with no new acknowledgement asked for;
+   - after the acknowledgement, a second round trip shows the public screen, never the notice.
+4. **`kill -9` of the GUI while the notice is up, then `tty-recover`:**
+   - tty1's `screendump` and `/dev/vcs1` show no key;
+   - the TUI gets `session.busy` or a new session, never the notice.
+5. **The next DRM client:** after the GUI ends, by a normal exit and by `kill -9`, a second DRM client starts, and its first frame and a new dumb buffer hold no key.
 
 **Hardware.** A VM test is necessary, not sufficient (UI-013). Each driver used on hardware (i915, amdgpu, simpledrm…) is qualified by a review of its scanout copies, and listed. Others fail closed.
 
@@ -189,5 +218,5 @@ The GUI then shows a public screen saying that the recovery key cannot be shown 
 
 - The list of drivers to qualify first (DesktopApp's and KmsConsole's hardware).
 - Whether `PrivateFrame` should be its own crate feature, off by default, so that products without private screens do not link it.
-- Whether `init_on_free=1` costs too much at boot on the slowest target.
+- The cost of `init_on_free=1` on the slowest target. It is required here (item 8), so a target where it costs too much needs another answer to `kill -9`.
 - Whether the public screen shown on failure needs a new label in `Labels`.
