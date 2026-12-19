@@ -1,6 +1,6 @@
 # Labels: the separator between a label and its value
 
-Status: **proposal**, written on 2026-12-19 after Installer agreed in principle; not reviewed, not implemented. Requirement: MUI-049.
+Status: **approved by Installer** on 2026-12-19, as written; not implemented. Installer's French value is U+202F followed by `": "`, and Installer moves its own catalogue texts from a plain space before « : » to U+202F at the same time, so that a screen never mixes the two. Requirement: MUI-049.
 
 ## Why
 
