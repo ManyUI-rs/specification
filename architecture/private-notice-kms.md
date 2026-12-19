@@ -126,7 +126,7 @@ The KMS platform (`manyui-kms-platform`, branch `kmsconsole/kms-platform`) alrea
    3. report `Wiped` or `Unknown`.
 
    The host then wipes the `PrivateFrame`, drops the `PrivateView`, calls `repaint_all()` on the public renderer, and only then draws the next public frame. Otherwise a partial (damage) copy could leave key pixels in a buffer.
-3. **A console loss** (VT release, master lost) during a private screen runs `leave_private()` before the release is acknowledged. The private content stays only in the host's `PrivateView`, and is redrawn on the return.
+3. **A console loss** (VT release, master lost) during a private screen wipes at once, in the console owner's release, under the card's lock and before master is dropped: both dumb buffers are overwritten, then a full mode set puts one of them, now blank, on the CRTC, confirmed when it returns. Overwriting the front first is safe: it shows black. Any failure quarantines the display and fails the release (`Unknown`, item 4). After that wipe the platform draws and presents nothing until the host calls `leave_private()`, and never redraws the private screen: the host wipes its `PrivateFrame` on the loss event and decides what to show on the return (before the acknowledgement, the notice again from its `PrivateView`).
 4. **Unknown outcome.** A flip that does not complete, a failed wipe, or quarantine gives `Unknown`. The host then:
    - overwrites every mapping and the `PrivateFrame` it can still reach;
    - shows nothing more;
@@ -145,6 +145,8 @@ The KMS platform (`manyui-kms-platform`, branch `kmsconsole/kms-platform`) alrea
    - **What the platform SHALL do.** Before the first private draw, the platform (`manyui-kms`, or the host through it) SHALL apply `mlock`, `MADV_DONTFORK` and `MADV_DONTDUMP` to exactly that range, and fail closed if any call fails.
    - **At the end.** After the frame's last wipe, the platform SHALL undo the flags before the frame's memory goes back to the allocator: `munlock`, then `MADV_DOFORK` and `MADV_DODUMP`. Otherwise the freed pages, still locked and excluded from forks, would be reused by other allocations. A frame kept for the whole process is undone at exit.
    - **How it is tested.** `manyui-kms`'s test checks that the range is `Locked` in `/proc/self/smaps` and that its `VmFlags` include `dd` and `dc`, and that the flags are gone after the frame is released.
+   - **The memlock limit.** The GUI runs unprivileged, and systemd's default `LimitMEMLOCK` is 8 MiB, less than one 1920×1080 XRGB8888 frame (about 8.3 MB). The medium (Installer/nixos) SHALL set `LimitMEMLOCK=` on the GUI's service whenever `gui.kms.enable` is on, to at least one frame of the largest display it supports, width × height × 4 rounded up to whole pages (8K: about 133 MB). A limit too low fails closed at the first private draw: `mlock` gives `ENOMEM` (`io::ErrorKind::OutOfMemory`), which the GUI reports as the category "memlock limit". A VM test at 1024×768 does not exercise this limit; a 1080p run does.
+   - **No swap.** The dumb buffers of shmem-backed drivers (virtio-gpu, i915) are swappable, and `mlock` covers only the `PrivateFrame`. The medium SHALL have no swap, zram included, whenever `gui.kms.enable` is on, and SHALL assert it.
 7. **Before dropping master,** at a console loss and at exit, the GUI has presented a blank frame and wiped both buffers (item 2). This also holds at a normal exit with no private screen, so that the next DRM client (fbcon, another program) never receives a buffer or a scanout that held the key.
 8. **When the process dies without running its wipes** (`kill -9`, a crash):
    - the kernel releases master and frees the dumb buffers;
@@ -160,9 +162,9 @@ The KMS platform (`manyui-kms-platform`, branch `kmsconsole/kms-platform`) alrea
 | `PrivateView` (`OnScreen` text and matrix) | the host | the same | `Zeroizing` in `manyui-core` |
 | private layout: glyph IDs and positions | `manyui-raster` | at the end of each draw | `Zeroizing`, sized before filling |
 | `PrivateFrame` | `manyui-raster`, held by the host | on leave, on console loss, at drop | `zeroize` of the whole allocation; `mlock`, `MADV_DONTFORK`/`DONTDUMP` on its whole pages, applied by the platform from `memory()` (item 6) |
-| two dumb buffers | `manyui-kms` | on leave, on console loss, at teardown | blank flip, then `zeroize` of the mapping |
+| two dumb buffers | `manyui-kms` | on leave, on console loss, at teardown | blank flip, then `zeroize` of the mapping (on loss: `zeroize` of both, then a blank mode set); never swapped, since the medium has no swap (item 6) |
 | the same pages after a `kill -9` | the kernel | when freed | `init_on_free=1` (system memory); per-driver qualification (video memory) |
-| display-path copies (shadow buffers, firmware framebuffer, virtio host resource) | the driver | by the blank flip | per driver, recorded in qualification |
+| display-path copies (shadow buffers, firmware framebuffer, virtio host resource) | the driver | by the blank flip | per driver, recorded in qualification. On virtio-gpu, zeroing a buffer that is not scanned out changes guest memory only: its host resource keeps the last pixels flushed to it until that buffer is flushed or flipped again. `leave_private()` shows the blank on each buffer in turn; on a loss, only the buffer set blank is flushed. That is host memory, outside this threat model |
 | glyph cache | `manyui-raster` | never needed | font renderings only, no order |
 | stack temporaries, registers, CPU caches | — | not guaranteed | a stated limit, as in Installer's SEC-005 history |
 | GPU-side copies of a driver that renders | — | not guaranteed | qualification lists the drivers allowed |
