@@ -1,6 +1,6 @@
 # A private notice on KMS: the recovery key and its QR code
 
-Status: **proposal**, 2026-12-19, with DesktopApp's test points folded in; not reviewed by Installer, not implemented. Asked for by Installer after the owner's decision of 2026-12-19: the KMS interface shows the LUKS recovery key itself (Installer UI-013, ASK-005). Requirement: MUI-050. Until it is implemented and qualified, nothing changes: `manyui-raster` and `manyui-cells` refuse any `Slot` (`DrawError::OnScreenOnly`), and Installer's KMS interface refuses the screen.
+Status: **approved by Installer** on 2026-12-19, with its review and DesktopApp's test points folded in; not implemented. Asked for by Installer after the owner's decision of 2026-12-19: the KMS interface shows the LUKS recovery key itself (Installer UI-013, ASK-005). Requirement: MUI-050. Until it is implemented and qualified, nothing changes: `manyui-raster` and `manyui-cells` refuse any `Slot` (`DrawError::OnScreenOnly`), and Installer's KMS interface refuses the screen.
 
 ## Why
 
@@ -93,8 +93,8 @@ impl GraphicalRenderer {
   - the public canvas, its scratch canvas and the damage lists are untouched;
   - a private frame has no damage: it is copied whole;
   - a test checks that `pixels()` and `damage_into` are unchanged by a private draw.
-- **Layout without the shaper.** `swash`'s `ShapeContext` keeps the characters it shaped in reusable buffers that are never zeroized, so private text is not shaped:
-  - it is limited to a fixed set: ASCII letters, digits, `-` and space;
+- **Layout without the shaper, for the slots only.** `swash`'s `ShapeContext` keeps the characters it shaped in reusable buffers that are never zeroized, so the text of `OnScreen` slots is not shaped. The public parts of the page are shaped as usual, even though they are painted into the `PrivateFrame`: the title, the explanation and the button, French text with accents. The slot text:
+  - is limited to a fixed set: ASCII letters, digits, `-` and space;
   - each character maps to one glyph through the font's charmap, advanced by its horizontal metrics, without kerning;
   - lines break at spaces only;
   - the glyph IDs and positions are kept in `Zeroizing` buffers sized before they are filled;
@@ -142,7 +142,7 @@ The KMS platform (`manyui-kms-platform`, branch `kmsconsole/kms-platform`) alrea
 7. **Before dropping master,** at a console loss and at exit, the GUI has presented a blank frame and wiped both buffers (item 2). This also holds at a normal exit with no private screen, so that the next DRM client (fbcon, another program) never receives a buffer or a scanout that held the key.
 8. **When the process dies without running its wipes** (`kill -9`, a crash):
    - the kernel releases master and frees the dumb buffers;
-   - the medium (Installer/nixos) SHALL boot with `init_on_free=1`, so that freed system-memory pages, the dumb buffers of shmem-backed drivers (virtio-gpu, simpledrm, i915 on shared memory) included, are zeroed before reuse;
+   - the medium (Installer/nixos) SHALL boot with `init_on_free=1` whenever `gui.kms.enable` is on (Installer, 2026-12-19: the boot cost is acceptable on an installer medium), so that freed system-memory pages, the dumb buffers of shmem-backed drivers (virtio-gpu, simpledrm, i915 on shared memory) included, are zeroed before reuse;
    - the next DRM client, `tty-recover` and fbcon, then draws over the scanout.
    - Dumb buffers in video memory (amdgpu, nouveau on VRAM) are not covered by `init_on_free`. Whether their driver clears a new allocation is a point of each driver's qualification; a driver that does not is not qualified.
 
@@ -150,7 +150,7 @@ The KMS platform (`manyui-kms-platform`, branch `kmsconsole/kms-platform`) alrea
 
 | Copy | Owner | Overwritten | How |
 |---|---|---|---|
-| protocol line buffer, `Question`, `Screen` lines and `Qr` | Installer (Session, frontend) | after the acknowledgement, on cancel, at session end and exit | `Zeroizing` and drop zeroize, `ZeroAlloc` (Installer's kms-input.md) |
+| protocol line buffer, `Question`, `Screen` lines and `Qr`, transient copies of the protocol decode (`serde_json::Value`) | Installer (Session, frontend) | after the acknowledgement, on cancel, at session end and exit; transient copies when freed | `Zeroizing` and drop zeroize, the zeroing allocator for transient copies (Installer's kms-input.md §8, checked by the VM memory scan) |
 | `PrivateView` (`OnScreen` text and matrix) | the host | the same | `Zeroizing` in `manyui-core` |
 | private layout: glyph IDs and positions | `manyui-raster` | at the end of each draw | `Zeroizing`, sized before filling |
 | `PrivateFrame` | `manyui-raster`, held by the host | on leave, on console loss, at drop | `zeroize`, `mlock`, `MADV_DONTFORK`/`DONTDUMP` |
@@ -169,7 +169,12 @@ When the notice cannot be shown whole, the GUI shows no part of the key. This co
 - an `Unknown` outcome;
 - a driver not on the qualified list.
 
-The GUI then shows a public screen saying that the recovery key cannot be shown on this display. What happens next is Installer's to specify: the engine never resends the key, so the step can only be cancelled. The cells and the TUI are never a fallback here: they refuse slots too.
+What follows is Installer's (kms-input.md), not ManyUI's, and needs no new `Labels` field:
+- the GUI sends `cancel`;
+- it shows a public screen projected by `installer-frontend` in the session's language. In French: « La clé de récupération ne peut pas s'afficher sur cet écran. L'installation est arrêtée et ce disque ne démarrera pas. Recommencez l'installation avec l'interface texte : Ctrl+Alt+F2. »;
+- after the result, it ends its session, so that the TUI can start a new one.
+
+The cells and the TUI are never a fallback for the notice itself: they refuse slots too.
 
 ## Tests and qualification
 
@@ -207,16 +212,17 @@ The GUI then shows a public screen saying that the recovery key cannot be shown 
    - the memory scan made while away finds the key only in the `PrivateView` and in Installer's Session copies, and never in a dumb-buffer mapping or the `PrivateFrame`;
    - on return, the notice is redrawn from the GUI's `PrivateView` with no new acknowledgement asked for;
    - after the acknowledgement, a second round trip shows the public screen, never the notice.
-4. **`kill -9` of the GUI while the notice is up, then `tty-recover`:**
-   - tty1's `screendump` and `/dev/vcs1` show no key;
+4. **`kill -9` of the GUI while the notice is up.** No `leave_private()` runs, so the guarantees are the kernel's: the DRM fd closes, its framebuffers are removed and the CRTC is restored, and `init_on_free` zeroes the freed pages. Then Installer/nixos's `tty-recover` restores the console, and the test checks that:
+   - QEMU's `screendump`, taken after the restart, and `/dev/vcs1` show no key;
+   - the engine's step failed: the session ended without the acknowledgement (RUN-004);
    - the TUI gets `session.busy` or a new session, never the notice.
 5. **The next DRM client:** after the GUI ends, by a normal exit and by `kill -9`, a second DRM client starts, and its first frame and a new dumb buffer hold no key.
 
-**Hardware.** A VM test is necessary, not sufficient (UI-013). Each driver used on hardware (i915, amdgpu, simpledrm…) is qualified by a review of its scanout copies, and listed. Others fail closed.
+**Hardware.** A VM test is necessary, not sufficient (UI-013). Each driver used on hardware is qualified by a review of its scanout copies, and listed. First: virtio-gpu (every VM test) and i915 (DesktopApp's Dell OptiPlex 9020, Haswell). KmsConsole names its real-hardware drivers (ClusterConsole, the build machine and ENZ candidates). Every other driver fails closed.
+
+**Feature.** The private frame is behind a `private` feature of `manyui-raster`, off by default; `installer-gui` enables it (Installer, 2026-12-19).
 
 ## Open
 
-- The list of drivers to qualify first (DesktopApp's and KmsConsole's hardware).
-- Whether `PrivateFrame` should be its own crate feature, off by default, so that products without private screens do not link it.
-- The cost of `init_on_free=1` on the slowest target. It is required here (item 8), so a target where it costs too much needs another answer to `kill -9`.
-- Whether the public screen shown on failure needs a new label in `Labels`.
+- KmsConsole's real-hardware drivers, beyond virtio-gpu and i915.
+- Whether a `private` feature in `manyui-kms` should match the one in `manyui-raster`.
