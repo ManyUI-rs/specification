@@ -194,15 +194,34 @@ Then **Installer/gui draws that screen with the cells**, exactly as today. The r
 
 Keyboard input is unchanged: the same keys from the platform, the same Session, the same gate admission. Up/Down move within a list or between buttons, Tab moves between zones (list, then actions), Enter acts, and Escape goes back. These are the TUI's keys, so the hints stay true.
 
-### 6.2 Pointer and touch (Stage 3, optional)
+### 6.2 Pointer and touch (required, the owner 2026-12-20)
 
-- The pointer devices are grabbed too (`EVIOCGRAB`), and their events carry the platform's input generation. Events of an older generation are dropped, as keys are (`kms-input.md` §5, §6).
-- A click acts only through the gate:
-  - the hit-test uses the **layout of the presented frame**, kept with its `FrameToken`, never the layout being drawn;
-  - the first click on a choice focuses it, and acting needs `can_act` on a frame showing that focus. This is the same rule as Enter, and the TUI's MUI-034 single-click option stays a host decision.
-- A pointer never enters text, and never into a secret field. Dead keys in a secret stay refused by the Session (`dead-key-refusal/1`), unaffected by the renderer.
-- Touch screens: a tap is a click. There are no gestures.
-- The pointer is drawn by the renderer as a cursor sprite. It is damage-tracked, and hidden after a key.
+the owner, 2026-12-20: « on devrait pouvoir tout faire à la souris ». Every step of a screen can be done with the pointer alone, as with the keyboard alone; typing text (a passphrase, a host name) stays a keyboard step, since there is no on-screen keyboard. This replaces decision 4 of section 10.
+
+**Platform (`manyui-kms`, KmsConsole).**
+- Pointer devices are grabbed too (`EVIOCGRAB`): relative mice and touchpads (`REL_X`, `REL_Y`), absolute devices (`ABS_X`, `ABS_Y`: QEMU's tablet, touch screens), the left button and the wheel. Their events carry the platform's input generation; events of an older generation are dropped, as keys are (`kms-input.md` §5, §6).
+- The platform gives the renderer positions in display pixels, clamped to the display, a button press and release, and wheel steps. It keeps no history of positions.
+
+**Renderer (`manyui-raster`).**
+- **Hit-test against the presented frame.** The layout of each drawn frame is kept with its `FrameToken`; a pointer event is tested against the layout of the frame on screen, never the one being drawn.
+- **One click.** A press on a choice focuses it and is drawn. The release on the same choice acts, through the gate, only if the frame on screen shows that focus (`can_act`, the rule of Enter). A release elsewhere, or before the focused frame is on screen, only focuses: nothing acts on a frame the person has not seen.
+- **OK and Retour** (the owner, 2026-12-20: « il manque OK cancel »; he then chose « Retour » = Escape for the second button, since Escape goes back on Installer's questions and stopping the install is a separate, confirmed path). The product says which of the two keys a screen takes (MUI-052, below), and the renderer draws, not the product:
+  - **OK** (`Labels::ok`) on a screen marked `with_ok()` (Enter answers it) that has no action of its own (MUI-051). It does what Enter does: `Select` of the selected option on a question with options, or `RasterOutcome::Confirm` on a screen without choices (text, secret), which the host handles as its Enter;
+  - **Retour** (`Labels::back`) on a screen marked `with_back()` (Escape goes back). It does exactly what Escape does.
+  They are not choices of the document, so the protocol, the engine and the TUI do not change. No pointer action stops the installation.
+- **Selection is not focus.** On such a screen, the selected option (its radio mark) and the focus are kept apart: arrows move both together in the list; Tab moves the focus to Retour, then OK (list, Retour, OK), and the selection stays; Enter on the list, or OK, acts on the selected option. With the pointer, a click on an option selects it, a double click acts on it, and a click on OK or Retour acts. A click on an action of the document (a button) acts.
+- **Scrolling.** The wheel scrolls the content column; the scrollbar (Stage 2) can be clicked and dragged.
+- **Hover.** None: focus moves only on a press, so the keyboard and the pointer share one focus and never disagree.
+- **The cursor** is drawn by the renderer as a sprite (an arrow, black with a white outline, 2 × the unit), damage-tracked, shown on the first pointer event and hidden after a key.
+- A new screen starts with the focus on the list, never on Retour, so a reflexive Enter cannot go back. While OK or Retour has the focus, a masked field's box loses its focus colour; its caret stays.
+- **The private notice** (MUI-050) has no cursor yet: its acknowledgement can be clicked, but the pointer is not shown there until the private frame draws the cursor too (a follow-up, Installer 2026-12-20).
+- A pointer never enters text, and never into a secret field. Touch: a tap is a click; there are no gestures.
+
+**Model (MUI-052).** Two flags: `Document::with_ok()` and `has_ok()` (Enter answers this screen), `Document::with_back()` and `has_back()` (Escape goes back on it). `manyui-document/1` gains optional `"ok": true` and `"back": true`, each absent otherwise, so documents without them keep their bytes. Renderers that draw no buttons ignore them.
+
+**Product (Installer).** Installer sets `with_ok()` on its questions (choice, disk, text, secret, confirm phrase, notice) and `with_back()` exactly when the screen's hints contain Escape; so a question asked within an install step (the recovery notice, a FIDO2 PIN), where the engine refuses `back`, gets OK but no Retour. Neither is set on the plan, Running, Finished, Failed or Connecting; it marks its own actions (MUI-051) and sets `Labels::ok` and `Labels::back` (« OK », « Retour »). Screens that have their own actions (the plan's Retour/Installer, the notice's acknowledgement) get no OK or Retour. The hints stay as they are: they describe the keyboard, and the buttons describe themselves.
+
+**Tests.** Unit tests of the hit-test against the presented frame, of press/release across frames, and of the cursor's damage; DesktopApp's VM test drives a whole install with QEMU's absolute tablet only, no key except text entry.
 
 ### 6.3 What the model may need (proposals, each separately reviewed)
 
@@ -255,8 +274,9 @@ Golden tests run on Installer's real screens: the projections of `installer-fron
 - Explicit actions grouping and structured hints (model proposals, 6.3).
 - The text-entry widget, and boxed console widgets (link, status, filter, pager, untrusted).
 
+**Stage 2b: the pointer** (brought forward by the owner, 2026-12-20): section 6.2.
+
 **Stage 3: options.**
-- Pointer and touch.
 - A product font.
 - Tiles.
 
@@ -288,4 +308,4 @@ the owner adopted the recommendations:
 1. **Font:** Noto Sans, Regular and Bold, embedded. Atkinson Hyperlegible Next is shown beside it in Stage 1 captures, for a later choice if wanted.
 2. **Fallback:** per screen. A screen the graphical renderer refuses is drawn with the cells, and the next screen is tried graphically again. A failure to load the font selects the cells for the session.
 3. **Buttons:** at the bottom right of the content column, above the hint bar.
-4. **Pointer:** not on the first media. Keyboard only through Stages 1 and 2; the pointer stays the optional Stage 3.
+4. **Pointer:** not on the first media. Keyboard only through Stages 1 and 2; the pointer stays the optional Stage 3. *Replaced on 2026-12-20:* « on devrait pouvoir tout faire à la souris »; the pointer is required (section 6.2, Stage 2b).
