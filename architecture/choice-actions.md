@@ -1,0 +1,58 @@
+# Actions and options: which choices may be buttons
+
+Status: **approved by Installer** on 2026-12-20, after the owner's request relayed by DesktopApp; implemented in `manyui-rs` main 144bb83. Requirement: MUI-051.
+
+## Why
+
+The owner, 2026-12-20, on the KMS GUI drawn by `manyui-raster`: « Choix de langage ne devrait pas se faire par 2 boutons en bas... Pas extensible à davantage de langage ». The language screen drew Français and English as two buttons at the bottom right.
+
+The cause: `Choice { id, label, enabled }` does not say whether a choice is an *option* (one answer to a question: a language, a keyboard, a disk, a mode) or an *action* (continue, back, cancel, quit). `manyui-raster` guessed: up to three short trailing choices became buttons. So the same question changed shape with the number of its options and the length of their names.
+
+## Rule
+
+- An **option** is always a list row, whatever the number of options and the length of their labels.
+- Only an **action** may be a button. `manyui-raster` draws as buttons the trailing actions, one to three after the last other widget or option, when they are short (each label on one line, at most a quarter of the column wide, the row fits). Otherwise they are list rows too.
+- The difference is stated by the product, never guessed.
+
+## Model
+
+The mark is document state, like untrusted columns (MUI-046), so that `Choice` keeps its shape and no product's struct literals break:
+
+```rust
+impl Document {
+    /// Marks the choice `choice` of the body as an action.
+    pub fn with_action(self, choice: &str) -> Result<Self, DocumentError>;
+    pub fn is_action(&self, choice: &str) -> bool;
+    pub fn actions(&self) -> &[String];
+}
+```
+
+- Without any mark, no choice is an action: every choice is a list row.
+- A mark that names no choice of the body is refused: `DocumentError::ActionNotChoice` (`DocumentError` is `non_exhaustive`).
+- Marking twice changes nothing. Choices cannot be in the footer, so neither can actions.
+
+`manyui-document/1` gains an optional top-level member, absent when empty, so that a document without actions encodes byte-identically:
+
+```json
+"actions": ["back", "go"]
+```
+
+The decoder refuses an action that names no choice of the body (code `action`). A decoder older than this refuses any document that has `actions` (`deny_unknown_fields`): a host bumps its adapters before it emits them.
+
+## Adapters
+
+- `manyui-raster`: as in the rule above.
+- The TUI, the cells, the line output and the browser adapters already draw every choice as a row, and ignore the marks.
+
+## What a product emits
+
+Installer (and any product) marks its actions after building the document: the acknowledge, continue, back, cancel, install and quit choices. It never marks the options of a question. On a confirm screen, for example, `with_action("back")` and `with_action("go")`; on the language, keyboard, disk and mode screens, nothing. Until a product marks its actions, its confirm screens draw them as list rows: nothing is refused.
+
+For MUI-050, the private notice's acknowledge choice is an action.
+
+## Tests
+
+- `manyui-core`: no action by default; only a body choice can be marked; marks are idempotent and shown in `Debug` only when present.
+- `manyui-json`: round trip; absent when empty; schema-valid; the `action` refusal.
+- `manyui-raster`: two and three short options are list rows; options followed by an action give one button; an action before an option is a row; long actions are rows. The existing goldens do not change (the plan screen marks its two actions). New goldens: a two-language screen drawn as a list, in each scheme and size.
+- DesktopApp's VM test asserts that the language screen of `installerKmsInstallGraphical` has no buttons.
