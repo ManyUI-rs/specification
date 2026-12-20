@@ -213,6 +213,8 @@ the owner, 2026-12-20: « on devrait pouvoir tout faire à la souris ». Every s
 - **Scrolling.** The wheel scrolls the content column; the scrollbar (Stage 2) can be clicked and dragged.
 - **Hover.** None: focus moves only on a press, so the keyboard and the pointer share one focus and never disagree.
 - **The cursor** is drawn by the renderer as a sprite (an arrow, black with a white outline, 2 × the unit), damage-tracked, shown on the first pointer event and hidden after a key.
+- A new screen starts with the focus on the list, never on Retour, so a reflexive Enter cannot go back. While OK or Retour has the focus, a masked field's box loses its focus colour; its caret stays.
+- **The private notice** (MUI-050) has no cursor yet: its acknowledgement can be clicked, but the pointer is not shown there until the private frame draws the cursor too (a follow-up, Installer 2026-12-20).
 - A pointer never enters text, and never into a secret field. Touch: a tap is a click; there are no gestures.
 
 **Model (MUI-052).** Two flags: `Document::with_ok()` and `has_ok()` (Enter answers this screen), `Document::with_back()` and `has_back()` (Escape goes back on it). `manyui-document/1` gains optional `"ok": true` and `"back": true`, each absent otherwise, so documents without them keep their bytes. Renderers that draw no buttons ignore them.
