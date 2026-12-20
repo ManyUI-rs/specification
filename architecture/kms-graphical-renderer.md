@@ -194,6 +194,8 @@ Then **Installer/gui draws that screen with the cells**, exactly as today. The r
 
 Keyboard input is unchanged: the same keys from the platform, the same Session, the same gate admission. Up/Down move within a list or between buttons, Tab moves between zones (list, then actions), Enter acts, and Escape goes back. These are the TUI's keys, so the hints stay true.
 
+A host that keeps its own selection and sends every key to its session (Installer's gui) may leave out Tab traversal to OK and Retour: there Enter is OK and Escape is Retour, so the buttons add nothing to the keyboard, and a focus on Retour would make Enter go back, a reflex risk on passphrase and confirm-phrase screens (Installer, 2026-12-20). The focus then stays on the list, and OK and Retour are reached with the pointer or with Enter and Escape. This is a host choice, not a gap; if the owner asks for Tab, it is revisited.
+
 ### 6.2 Pointer and touch (required, the owner 2026-12-20)
 
 the owner, 2026-12-20: « on devrait pouvoir tout faire à la souris ». Every step of a screen can be done with the pointer alone, as with the keyboard alone; typing text (a passphrase, a host name) stays a keyboard step, since there is no on-screen keyboard. This replaces decision 4 of section 10.
