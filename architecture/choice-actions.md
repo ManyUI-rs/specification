@@ -1,6 +1,6 @@
 # Actions and options: which choices may be buttons
 
-Status: **proposed** on 2026-12-20, after the owner's request relayed by DesktopApp; implemented on `manyui-rs` branch `choice-actions`, not merged. Requirement: MUI-051.
+Status: **approved by Installer** on 2026-12-20, after the owner's request relayed by DesktopApp; implemented in `manyui-rs` main 144bb83. Requirement: MUI-051.
 
 ## Why
 
