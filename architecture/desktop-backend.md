@@ -8,7 +8,7 @@ the owner, 2026-12-24: ManyUI-rs does not use `gui-slint` for its desktop front 
 
 - `gui-slint`, formerly `gui`, is archived. Its `main` stays readable at `c6f3072` for the revisions already pinned. No new dependency on it is allowed.
 - `gui-desktop` is the desktop backend. The repository was created on 2026-12-24 and is MIT.
-- Its current consumer, DiskMap's graphical application, moves to `gui-desktop`. Once it no longer depends on `gui-slint`, DiskMap may relicense it.
+- Its current consumer, DiskMap's graphical application, moves to `gui-desktop`. Once it no longer depends on `gui-slint`, it is relicensed from GPL-3.0-only to MIT (the owner, its sole author, 2026-12-24).
 - Priority (the owner, 2026-12-24): DiskMap must stop depending on GPL code. The stages below are ordered for that.
 - `manyui-raster` moves to its own MIT repository, created on 2026-12-24, so that `gui-desktop` and KMS share it without depending on the whole `manyui-rs` workspace. `manyui-rs` keeps its copy until every consumer pins the new repository.
 
@@ -43,6 +43,8 @@ Trees, tables and tiles (MUI-024 to MUI-031) are drawn in `manyui-raster`, not i
 - a click on a tree's expander toggles it.
 
 The application checks each clicked ID against the document it last saw drawn.
+
+Characters the embedded font lacks (the owner, 2026-12-24): by default the renderer refuses the whole frame, as it does today; Installer keeps that. A host may opt in to drawing each missing character as a visible replacement symbol, never dropped and never mistaken for real text. DiskMap, whose file names are arbitrary, opts in. Masked and private content is never replaced: it keeps refusing.
 
 A rings view, the sunburst of DiskMap VIEW-005, is a new widget. It is specified separately, for every front end, before it is drawn.
 
