@@ -68,6 +68,10 @@ Priority: DiskMap stops depending on GPL code first. `manyui-raster` gets its ow
 
 On 2026-12-24 the owner asked for Sketcher, a ManyUI-rs application to test and configure graphics tablets without root. It needs MUI-055: `Widget::Drawing` in `manyui-core`, its drawing in `manyui-raster`, its text equivalent in the text renderers, and pen input from `tablet-v2` in `manyui-desktop`. Order: specification, core type and JSON encoding (Installer review), raster drawing with goldens, desktop pen input with headless tests, then a VM test with a virtual tablet in Sketcher/nixos.
 
+## Instruments: anywidget-instruments
+
+On 2026-12-24 the owner asked that ManyUI-rs documents can carry the widgets of anywidget-instruments (BSD-3-Clause), starting with the industrial library. He chose a hybrid integration and display first (MUI-056, [instruments](architecture/instruments.md)): one `Widget::Instrument` validated by the library's trait contract; the library's own front end in `web`; native drawings of a subset in `manyui-raster`; the text equivalent in text renderers. Order: specification (Installer, KmsConsole, ClusterConsole), core and JSON (Installer review), raster drawings with goldens, the web AFM host, then a first consumer. Controls that send a value come after, as their own reviewed step.
+
 ## Browser adapters
 
 On 2026-12-12 the owner asked for `web` and `webterminal`, with the ClusterConsole console's treemaps as the first use. `webterminal` is a console-style renderer local to the page. Proposed order, after the core types for `Tree`, `Table` and `Tiles`:
