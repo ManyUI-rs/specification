@@ -64,6 +64,10 @@ Priority: DiskMap stops depending on GPL code first. `manyui-raster` gets its ow
 5. Accessibility with AccessKit.
 6. Rings (DiskMap VIEW-005), once specified as a widget.
 
+## Sketcher: drawing area and pen input
+
+On 2026-12-24 the owner asked for Sketcher, a ManyUI-rs application to test and configure graphics tablets without root. It needs MUI-055: `Widget::Drawing` in `manyui-core`, its drawing in `manyui-raster`, its text equivalent in the text renderers, and pen input from `tablet-v2` in `manyui-desktop`. Order: specification, core type and JSON encoding (Installer review), raster drawing with goldens, desktop pen input with headless tests, then a VM test with a virtual tablet in Sketcher/nixos.
+
 ## Browser adapters
 
 On 2026-12-12 the owner asked for `web` and `webterminal`, with the ClusterConsole console's treemaps as the first use. `webterminal` is a console-style renderer local to the page. Proposed order, after the core types for `Tree`, `Table` and `Tiles`:
