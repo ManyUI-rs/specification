@@ -55,7 +55,7 @@ struct Range { from: f64, to: f64, role: RangeRole } // Normal, Warning, Alarm
 - Graphical renderers use `name` as the accessible name, `text` as the description, and both as the fallback when an instrument cannot be drawn.
 - The host writes both, because units, number formats and alarm wording are the product's.
 
-**Value text.** `display` is the value as the host writes it, with its own number format, unit and locale, for example « 1,2 m » with a decimal comma. When present it is not empty, and it is bounded like `text`. Graphical renderers write it as the value text. Without it, they write the value with `%.Nf`, where N is the number of digits of the contract's `step`, with a full stop as the decimal mark. Renderers never interpret the contract's printf-like `format`; the web module still does, from the trait (KmsConsole's review: a format subset in the raster would duplicate the host and get locales wrong).
+**Value text.** `display` is the value as the host writes it, with its own number format, unit and locale, for example « 1,2 m » with a decimal comma. When present it is not empty, and it is bounded like `text`. Graphical renderers write it as the value text. A non-finite `value` requires `display` (`instrument.display`), so no renderer has to word it. Without `display`, a finite value is written with `%.Nf`, where N is the number of digits of the contract's `step`, with a full stop as the decimal mark. Renderers never interpret the contract's printf-like `format`; the web module still does, from the trait (KmsConsole's review: a format subset in the raster would duplicate the host and get locales wrong).
 
 **Ranges.** The contract's `ranges` trait carries CSS colours, so a document may not carry it. The host gives `ranges` with a role instead:
 - `Normal` is drawn in the accent;
@@ -79,6 +79,7 @@ Every range is also marked by tick shape or hatching, so colour is never the onl
   - `_session`, `_heartbeat`, `skin`, `style`, `theme`, `size`, `tooltip` and `visible`.
 
   Colours and the theme come from the renderer's scheme. `skin` is SVG source, which a document never carries. Size is layout, which stays with the renderer. A tooltip would only be shown on hover.
+- In JSON, `traits` is read entry by entry, so a repeated key is refused (`instrument.trait`), never silently overwritten.
 - In JSON, non-finite numbers travel as the contract's strings `"nan"`, `"inf"` and `"-inf"`. `manyui-json` maps them to `TraitValue::NonFinite` for traits whose spec allows them, and to `Text` otherwise.
 - `mode`, when present, must be `"indicator"` in stage 1.
 - **Derived traits** (`alarm_level` and the annunciator states) are not computed by any ManyUI renderer. The host computes them and states them in `text`. A renderer draws limits as marks, never an alarm it worked out itself (see the safety notice).
@@ -93,7 +94,7 @@ Every range is also marked by tick shape or hatching, so colour is never the onl
 | Bytes of each string (a trait's text, `name`, `text`, `display`) | 1024 |
 | Items of an array | the contract's `maxItems`, and never more than 4096 (a sparkline holds at most 4096 values) |
 | Ranges per instrument | 16, each with finite `from` ≤ `to` |
-| Per document, all instruments together | 65,536 numbers and 262,144 bytes of trait strings |
+| Per document, all instruments together | 65,536 numbers (trait numbers, non-finite values, and each range's `from` and `to`) and 262,144 bytes of trait strings |
 
 **Errors.** `DocumentError::InvalidInstrument { widget, problem }`, where `InstrumentProblem` is `#[non_exhaustive]`:
 - `Kind`
@@ -107,7 +108,7 @@ Every range is also marked by tick shape or hatching, so colour is never the onl
 - `Range`
 - `TooLarge`
 
-The trait name is public. The JSON codes are `instrument.kind`, `instrument.name`, `instrument.text`, `instrument.display`, `instrument.trait`, `instrument.value`, `instrument.writer`, `instrument.mode`, `instrument.range` and `instrument.too-large`. A problem added later gives `instrument.invalid`. `instrument-in-footer` covers the footer. These follow the codes of MUI-055.
+The trait name is public. The JSON codes are `instrument.kind`, `instrument.name`, `instrument.text`, `instrument.display`, `instrument.trait`, `instrument.value`, `instrument.writer`, `instrument.mode`, `instrument.range` and `instrument.too-large`. A problem added later gives `instrument.invalid`. `DocumentError::InstrumentInFooter` gives `instrument-in-footer`, as `DrawingInFooter` does. These follow the codes of MUI-055.
 
 **Contract version.** `manyui-core` pins one version of the contract, `INSTRUMENT_CONTRACT_VERSION`, and that version decides which documents are valid. Bumping it is a breaking change, recorded in the CHANGELOG. The web check in section 3 compares `contract.json`'s `version` with this same constant.
 
