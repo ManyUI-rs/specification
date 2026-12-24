@@ -29,8 +29,21 @@ Widget::Instrument {
     kind: String,   // the contract's `_kind`, for example "gauge"
     traits: Traits, // the host-written traits, validated (below)
     text: String,   // the text equivalent, supplied by the host
+    display: Option<String>, // the value as the host formats it
+    ranges: Vec<Range>,      // ranges by role, never by colour
 }
+
+struct Range { from: f64, to: f64, role: RangeRole } // Normal, Warning, Alarm
 ```
+
+**Value text.** `display` is the value as the host writes it, with its own number format, unit and locale, for example « 1,2 m » with a decimal comma. Graphical renderers write it as the value text. Without it, they write the value with `%.Nf`, where N is the digits of the contract's `step`, and a full stop as the decimal mark. Renderers never interpret the contract's printf-like `format`; the web module still does, from the trait (KmsConsole's review: a format subset in the raster would duplicate the host and get locales wrong).
+
+**Ranges.** The contract's `ranges` trait carries CSS colours, so it is refused in a document. The host gives `ranges` with a role instead:
+- `Normal` is drawn in the accent;
+- `Warning` is drawn in the scheme's warning colour;
+- `Alarm` is drawn in the scheme's error colour.
+
+Every range is also marked by tick shape or hatching, so colour is never the only cue. The web adapter turns roles into the module's `ranges` trait, with colours taken from the `--manyui-*` tones.
 
 **Kinds.** A closed list in `manyui-core`, from stage 1 (section 5). Any other kind is refused (`DocumentError::InstrumentKind`).
 
@@ -76,7 +89,7 @@ The type is added to the JSON Schema. A document without an instrument encodes b
 | Renderer | Stage 1 |
 |---|---|
 | `manyui-cli`, `manyui-tui`, `manyui-cells`, `webterminal` | The label trait (if any), the separator, then `text`. Line and TUI goldens do not change for documents without instruments. |
-| `manyui-raster` (KMS, `manyui-desktop`) | Draws each stage-1 kind natively from its traits, as shapes like the progress bar. Ranges, limits and the value are drawn in the scheme's colours, never in a CSS colour from the traits. The value is always written as text too, so colour is never the only cue. A kind it cannot draw is shown as its text equivalent in a box, never as a refused frame. |
+| `manyui-raster` (KMS, `manyui-desktop`) | Draws each stage-1 kind natively from its traits, as shapes like the progress bar. Ranges, limits and the value are drawn in the scheme's colours, never in a CSS colour from the traits. The value is always written as text too, so colour is never the only cue. Instruments scroll with the body like any widget. Each kind has a minimum box (section 5). An instrument that cannot be drawn, because of its kind or because the column is narrower than its minimum width, is shown as its text equivalent in a box. That fallback is per instrument, never a refused frame. The renderer reports each fallback, with the instrument's ID and kind and no text, so that the host can log it as it logs targets. |
 | `web` | Draws with the library's own front end, if the host gave it one (below). Otherwise, or on any failure, it shows the text equivalent. |
 
 **The web host for AFM modules.** `mount(element, { …, instruments })`, where `instruments = { module, css, contract }` are URLs the **host** serves on its own origin.
@@ -102,14 +115,17 @@ The library's [safety notice](https://anywidgetinstruments.github.io/anywidget-i
 
 Indicators that `manyui-raster` can draw with the shapes it already has. These are proposed for review.
 
-| Kind | Native drawing in `manyui-raster` |
-|---|---|
-| `gauge`, `meter`, `dial` | An arc scale with ticks, a needle, ranges in scheme tones, and the value as text |
-| `tank`, `thermometer`, `bargraph`, `fillslide` | A vertical or horizontal fill with limit marks, and the value as text |
-| `led`, `stacklight` | Filled circles or tiers. Their on and off states are told apart by shape and text as well as colour |
-| `sevensegment`, `analogindicator` | The value as large text, formatted by the host's `format` subset (open question 3) |
-| `sparkline` | A polyline of up to 4096 values, without axes |
-| `kpitile` | Value, target and difference as text, with an optional sparkline |
+| Kind | Native drawing in `manyui-raster` | Minimum box at scale 1 |
+|---|---|---|
+| `gauge`, `meter`, `dial` | An arc scale with ticks, a needle, ranges by role, and the value as text | 200 × 160 |
+| `tank`, `thermometer` | A vertical fill with limit marks, and the value as text | 80 × 200 |
+| `bargraph`, `fillslide` | A horizontal fill with limit marks, and the value as text | 200 × 40 |
+| `led`, `stacklight` | Filled circles or tiers. Their on and off states are told apart by shape and text as well as colour | one 24 px row per LED or tier |
+| `sevensegment`, `analogindicator` | The value (`display`) as large digits, at a size fixed per scale (56 px at scale 1), which the goldens pin | 160 × 72 |
+| `sparkline` | A polyline without axes. The values are first reduced to one minimum and one maximum per pixel column, so a long series costs no more than its width, and the drawing does not depend on stroking order | 200 × 40 |
+| `kpitile` | Value, target and difference as text, with an optional sparkline | 200 × 80 |
+
+These sizes scale with the display's text scale. At 1024 × 768 the column is about 830 × 560 px, so one or two gauges fit beside their text, and more scroll (KmsConsole's review).
 
 The other kinds can be added kind by kind, each with its traits, drawing and goldens:
 - charts with binary buffers (trend, waveform, XY);
@@ -138,5 +154,5 @@ anywidget-instruments is BSD-3-Clause, a permissive licence that MUI-054 allows.
 
 1. **First consumer.** Which product shows instruments first? Candidates are a ClusterConsole or AgentConsole console, DigitalSignagix, or an example application in `manyui-rs`.
 2. **Isolation on the web.** Should the AFM module run in the page, which is simpler and the way every anywidget host does it, or in a sandboxed iframe with a message channel, which is stronger and DigitalSignagix's approach but costs a frame per instrument or per page?
-3. **Number formats.** The contract's `format` is printf-like, with engineering and SI prefixes. Should `manyui-raster` implement a subset, or should the host send the formatted value in a trait of its own, keeping `text` for the equivalent?
-4. **Ranges' colours.** Ranges carry CSS colours. Should native renderers map them to scheme tones by role (normal, warning, alarm) through a ManyUI trait, or ignore them?
+3. **Number formats.** Answered in section 2: the host gives `display`, and renderers never interpret `format` (KmsConsole). Confirm.
+4. **Ranges' colours.** Answered in section 2: ranges by role, never by colour (KmsConsole). A green "normal" would need a new scheme tone with its own contrast check; none is proposed. Confirm.
