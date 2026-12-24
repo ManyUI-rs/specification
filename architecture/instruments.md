@@ -1,6 +1,6 @@
 # Instruments from anywidget-instruments (MUI-056, draft)
 
-Status: draft, not implemented. the owner asked on 2026-12-24 that ManyUI-rs documents can carry the widgets of [anywidget-instruments](https://github.com/AnywidgetInstruments/anywidget-instruments), starting with its industrial library. He chose:
+Status: approved draft, not implemented (reviewed by KmsConsole, Installer and ClusterConsole; open questions decided by the owner on 2026-12-24). the owner asked on 2026-12-24 that ManyUI-rs documents can carry the widgets of [anywidget-instruments](https://github.com/AnywidgetInstruments/anywidget-instruments), starting with its industrial library. He chose:
 
 - the **hybrid** integration: the same document everywhere; the web draws it with the library's own front end, the graphical renderer draws a native subset, and text renderers show a text equivalent;
 - **display first**: stage 1 has only indicators, written by the host. Controls that send a value (knobs, switches, push buttons, the emergency stop drawing) come later, as their own reviewed step.
@@ -146,7 +146,7 @@ Roles are lowercase. The type is added to the JSON Schema. A document without an
 - **Theme.** The scheme reaches the widget through the library's `--awi-*` custom properties, mapped from the `--manyui-*` ones. The component never reads a colour from the traits.
 - **Policy.** The component still works under `script-src 'self' 'wasm-unsafe-eval'; style-src 'self'`. If the module needs more, it is not loaded and the text equivalent is shown. ClusterConsole's reading of the library's source found no `innerHTML`, no injected `<style>`, no `eval`, no dynamic import and no `fetch`; styles are set through the CSSOM, which `style-src` does not block. The headless Chromium tests fail on any `securitypolicyviolation` event, and they cover the plot's export link, which appends to `document.body`.
 
-**Isolation** (proposed by ClusterConsole; open question 2 is the owner's).
+**Isolation** (proposed by ClusterConsole, decided by the owner on 2026-12-24).
 - `instruments` takes `isolation: "page" | "frame"`, reserved from stage 1 so that a later stage can switch without breaking the API.
 - In stage 1, `"page"` is allowed only for a module the host pins by hash and serves itself. That module is display-only, so its trust equals the host's own scripts.
 - Any other module runs in a sandboxed iframe: `sandbox="allow-scripts"`, without `allow-same-origin`.
@@ -201,13 +201,11 @@ anywidget-instruments is BSD-3-Clause, a permissive licence that MUI-054 allows.
 2. `manyui-core` and `manyui-json`: `Widget::Instrument`, `TraitValue`, the generated table of the stage-1 specs and its validation, the private-view refusal, the JSON encoding and schema, and the text renderers. This needs Installer's review; line and TUI goldens stay unchanged.
 3. `manyui-raster`: the stage-1 drawings, with goldens in light and dark (run on the build machine).
 4. `web`: the AFM host in the component, tested in headless Chromium under the strict CSP, with the pinned industrial bundle.
-5. A first consumer, or an example application if none (open question 1).
+5. The first consumer: an example application in `manyui-rs` (the owner, 2026-12-24), shown in the terminal, on KMS and the desktop, and on the web. ClusterConsole's node gauges may follow its node page.
 
-## 8. Open questions
+## 8. Decisions
 
-1. **First consumer.** Which product shows instruments first?
-   - ClusterConsole is not ready yet. Its console is mounting the node list, then the node page, then Events. Node gauges (memory pressure, PSI, CPU, storage) could follow the node page.
-   - ClusterConsole suggests an example application in `manyui-rs` as the stage-1 consumer.
-2. **Isolation on the web.** Proposed in section 3: the page realm for the host-pinned, display-only bundle, a sandboxed iframe for any other module, and an `isolation` option reserved from stage 1.
-3. **Number formats.** Answered in section 2: the host gives `display`, and renderers never interpret `format` (KmsConsole). Confirm.
-4. **Ranges' colours.** Answered in section 2: ranges by role, never by colour (KmsConsole). A green "normal" would need a new scheme tone with its own contrast check; none is proposed. Confirm.
+1. **First consumer:** an example application in `manyui-rs` (the owner, 2026-12-24). ClusterConsole is not ready yet; its node gauges may follow its node page.
+2. **Isolation on the web:** as in section 3 (the owner, 2026-12-24). The page realm is used for the bundle the host pins and serves, display-only; a sandboxed iframe is used for any other module; the `isolation` option is reserved from stage 1.
+3. **Number formats:** the host gives `display`, and renderers never interpret `format` (KmsConsole).
+4. **Ranges:** by role, never by colour; no green tone is added (KmsConsole).
