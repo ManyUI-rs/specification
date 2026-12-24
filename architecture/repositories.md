@@ -17,11 +17,13 @@ These repositories were created and initialized with documentation and licences 
 |---|---|---|---|
 | `core` | Product-independent local UI protocol, session, screen state, message catalogues and engine link. May consume the generic toolkit; no product engine, socket peer policy or auth decision may be delegated to a renderer. | MIT | KmsConsole and Installer coordinator. |
 | `tui` | Terminal frontend: keyboard, VT/serial, 80 × 24 and rendering, using `core` and the toolkit as agreed. | MIT | KmsConsole. |
-| `gui` | Local graphical frontend, direct KMS and desktop, using `core` and a GUI adapter. | GPL-3.0-only under the current Slint/GPL choice. | DesktopApp. |
+| `gui-slint` | Formerly `gui`. Archived on 2026-12-24; read-only at `c6f3072` for existing pins. No new dependency (MUI-054). | GPL-3.0-only. | None. |
+| `gui-desktop` | Permissive desktop backend `manyui-desktop`: a desktop window drawing with `manyui-raster` (MUI-053). Created on 2026-12-24. | MIT | DesktopApp and DiskMap. |
+| `manyui-raster` | The graphical renderer `manyui-raster`, moved out of `manyui-rs` for KMS and desktop. Created on 2026-12-24. | MIT | Installer, DesktopApp and DiskMap. |
 | `console` | Local-console application and engine, profiles, orchestration, product authority and privileged-helper ports. | MIT | KmsConsole, with ClusterConsole review. |
 | `nixos` | Optional service/frontend modules, media integration and VM tests. | MIT | KmsConsole and product owners. |
 
-Their current roots are `core` 1e9b16d, `tui` 21681bf, `gui` c8c97ec, `console` 0691bdb and `nixos` 560390d. Use the remote pattern `https://github.com/ManyUI-rs/<repository>.git`. Initial development is directly on `main`, as requested for ManyUI-rs; protect and preserve any concurrent work, and do not force-push.
+Their current roots are `core` 1e9b16d, `tui` 21681bf, `gui` (now `gui-slint`) c8c97ec, `console` 0691bdb and `nixos` 560390d. Use the remote pattern `https://github.com/ManyUI-rs/<repository>.git`. Initial development is directly on `main`, as requested for ManyUI-rs; protect and preserve any concurrent work, and do not force-push.
 
 ## Later, when a concrete use case is ready
 

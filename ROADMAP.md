@@ -49,6 +49,21 @@ GUI progress (2026-12-12): DesktopApp could not take step 4, so ManyUI-rs did it
 
 Licences stay as intended: MIT ManyUI crates; GPL-3.0-only `gui`; DiskMap core and TUI Apache-2.0 and a GPL `diskmap-gui`, subject to the licence review before any release.
 
+Superseded on 2026-12-24 for the desktop: see the next section.
+
+## Decision: our permissive desktop backend
+
+On 2026-12-24 the owner decided that ManyUI-rs does not use `gui-slint` for its desktop front ends: desktop versions use our own backend under a permissive licence, never the GPL. `gui-slint` (formerly `gui`) is archived. Its `main` stays readable at `c6f3072` for existing pins. `gui-desktop` (MIT) was created the same day. Order, each stage on a branch, with Installer's review for anything in `manyui-core` or `manyui-raster` ([desktop backend](architecture/desktop-backend.md)):
+
+Priority: DiskMap stops depending on GPL code first. `manyui-raster` gets its own MIT repository, created the same day.
+
+1. `manyui-raster` in its own repository, with its history and the licence check (MUI-054).
+2. Trees, tables and tiles in `manyui-raster`, for KMS and desktop.
+3. `manyui-desktop`: a `winit` window presented with `softbuffer`, keyboard and pointer, headless golden images, and what DiskMap uses from `manyui-slint` today.
+4. DiskMap's graphical application moves to `manyui-desktop`, after which DesktopApp updates its pin and DiskMap may relicense it.
+5. Accessibility with AccessKit.
+6. Rings (DiskMap VIEW-005), once specified as a widget.
+
 ## Browser adapters
 
 On 2026-12-12 the owner asked for `web` and `webterminal`, with the ClusterConsole console's treemaps as the first use. `webterminal` is a console-style renderer local to the page. Proposed order, after the core types for `Tree`, `Table` and `Tiles`:
