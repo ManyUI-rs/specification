@@ -135,14 +135,26 @@ Roles are lowercase. The type is added to the JSON Schema. A document without an
 
 **The web host for AFM modules.** `mount(element, { …, instruments })`, where `instruments = { module, css, contract }` are URLs the **host** serves on its own origin.
 - They are pinned by the host. The component checks that `contract.json` has `format` 1, its `version` equal to `manyui-core`'s `INSTRUMENT_CONTRACT_VERSION`, and the kind among its non-abstract widgets.
-- For each instrument it creates an AFM model over the validated traits:
-  - `get` and `on("change:…")` work;
-  - `set`, `save_changes` and `send` are dropped in stage 1, so nothing leaves the widget.
-- The model is given to `render({ model, el })` in a container that the component owns and removes on `unmount()`.
-- The scheme reaches the widget through the library's `--awi-*` custom properties, mapped from the `--manyui-*` ones.
-- The component still works under `script-src 'self' 'wasm-unsafe-eval'; style-src 'self'`. A module that needs more is not loaded, and the text equivalent is shown.
+- **Integrity.** `module`, `css` and `contract` are pinned by SHA-256 in a MANIFEST, as for MUI-036. They ship in the same `packages` directory as `manyui-web`, so a host vendors one thing. The CSS is loaded with `<link rel="stylesheet">` from the host's origin, never as injected `<style>` text.
+- **The model.** For each instrument, the component creates an AFM model over the validated traits:
+  - `get`, `on("change:…")` and `off` work;
+  - `set`, `save_changes` and `send` are silent no-ops in stage 1. They never throw, because the library's pointer handlers call them. Nothing leaves the widget;
+  - `widget_manager` is undefined;
+  - the model never holds the host's fetch or write headers (`writeHeaders`), which stay in the component's closure.
+- **Liveness.** The core view checks `_heartbeat` every second. A document never carries it, so the model reports `_heartbeat` as 0 and `_session` as empty, which turns stale-data detection off. A stale indication, if a product wants one, is the host's, stated in `text` and `display`. The component uses no clock of its own for it.
+- **Lifecycle.** The model is given to `render({ model, el })` in a container that the component owns. When an instrument leaves the document on an update, and on `unmount()`, the component calls the cleanup function that `render` returned and removes the container, so that no timer, animation frame or `document` listener outlives the instrument.
+- **Theme.** The scheme reaches the widget through the library's `--awi-*` custom properties, mapped from the `--manyui-*` ones. The component never reads a colour from the traits.
+- **Policy.** The component still works under `script-src 'self' 'wasm-unsafe-eval'; style-src 'self'`. If the module needs more, it is not loaded and the text equivalent is shown. ClusterConsole's reading of the library's source found no `innerHTML`, no injected `<style>`, no `eval`, no dynamic import and no `fetch`; styles are set through the CSSOM, which `style-src` does not block. The headless Chromium tests fail on any `securitypolicyviolation` event, and they cover the plot's export link, which appends to `document.body`.
 
-The module runs in the page's own realm, as any script the host serves. The host is responsible for serving exactly the pinned bundle; ManyUI never loads a module named by a document. Whether to isolate the module in a sandboxed iframe, as DigitalSignagix's anywidget app does, is open question 2.
+**Isolation** (proposed by ClusterConsole; open question 2 is the owner's).
+- `instruments` takes `isolation: "page" | "frame"`, reserved from stage 1 so that a later stage can switch without breaking the API.
+- In stage 1, `"page"` is allowed only for a module the host pins by hash and serves itself. That module is display-only, so its trust equals the host's own scripts.
+- Any other module runs in a sandboxed iframe: `sandbox="allow-scripts"`, without `allow-same-origin`.
+- A frame per instrument would break sizing, scrolling with the body, theming, focus and the accessibility tree, so the page realm is the default for the pinned bundle.
+- The remaining risk is real in an admin console: code in the page realm can make credentialed same-origin requests with the operator's session. This is why the bundle is pinned and reviewed, and why `writeHeaders` stays in the component's closure.
+- Stage 2 (controls) re-examines isolation, since a control emits intents and the gate (MUI-022) must be their only path.
+
+ManyUI never loads a module named by a document.
 
 ## 4. Safety
 
@@ -193,7 +205,9 @@ anywidget-instruments is BSD-3-Clause, a permissive licence that MUI-054 allows.
 
 ## 8. Open questions
 
-1. **First consumer.** Which product shows instruments first? Candidates are a ClusterConsole or AgentConsole console, DigitalSignagix, or an example application in `manyui-rs`.
-2. **Isolation on the web.** Should the AFM module run in the page, which is simpler and the way every anywidget host does it, or in a sandboxed iframe with a message channel, which is stronger and DigitalSignagix's approach but costs a frame per instrument or per page?
+1. **First consumer.** Which product shows instruments first?
+   - ClusterConsole is not ready yet. Its console is mounting the node list, then the node page, then Events. Node gauges (memory pressure, PSI, CPU, storage) could follow the node page.
+   - ClusterConsole suggests an example application in `manyui-rs` as the stage-1 consumer.
+2. **Isolation on the web.** Proposed in section 3: the page realm for the host-pinned, display-only bundle, a sandboxed iframe for any other module, and an `isolation` option reserved from stage 1.
 3. **Number formats.** Answered in section 2: the host gives `display`, and renderers never interpret `format` (KmsConsole). Confirm.
 4. **Ranges' colours.** Answered in section 2: ranges by role, never by colour (KmsConsole). A green "normal" would need a new scheme tone with its own contrast check; none is proposed. Confirm.
