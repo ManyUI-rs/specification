@@ -25,62 +25,102 @@ The contract is what makes the hybrid path possible. ManyUI-rs takes the **data 
 
 ```rust
 Widget::Instrument {
-    id: String,     // stable widget ID
-    kind: String,   // the contract's `_kind`, for example "gauge"
-    traits: Traits, // the host-written traits, validated (below)
-    text: String,   // the text equivalent, supplied by the host
+    id: String,              // stable widget ID
+    kind: InstrumentKind,    // a stage-1 kind of the contract's `_kind`, e.g. Gauge
+    name: String,            // the accessible name, required
+    text: String,            // the text equivalent, required
     display: Option<String>, // the value as the host formats it
     ranges: Vec<Range>,      // ranges by role, never by colour
+    traits: Vec<(String, TraitValue)>, // host-written traits, in order
+}
+
+enum TraitValue {
+    Number(f64),
+    NonFinite(NonFinite), // Nan, Inf, NegInf
+    Text(String),
+    Bool(bool),
+    Null,
+    Array(Vec<TraitValue>),
 }
 
 struct Range { from: f64, to: f64, role: RangeRole } // Normal, Warning, Alarm
 ```
 
-**Value text.** `display` is the value as the host writes it, with its own number format, unit and locale, for example « 1,2 m » with a decimal comma. Graphical renderers write it as the value text. Without it, they write the value with `%.Nf`, where N is the digits of the contract's `step`, and a full stop as the decimal mark. Renderers never interpret the contract's printf-like `format`; the web module still does, from the trait (KmsConsole's review: a format subset in the raster would duplicate the host and get locales wrong).
+`Widget` stays `Eq`. The `f64` values of `TraitValue` and `Range` compare by their bits, as `StrokePoint` does (MUI-055).
 
-**Ranges.** The contract's `ranges` trait carries CSS colours, so it is refused in a document. The host gives `ranges` with a role instead:
+**Name and text equivalent.** Both are required and not empty, as for MUI-055's drawing area.
+- `name` is the accessible name, for example « Niveau ». It replaces the contract's `label` trait, which a document may not carry; the web adapter sets that trait from `name`.
+- `text` is the text equivalent, for example « 1,2 m (bas 0,5 m, haut 4,5 m) ». It does not repeat the name.
+- Text renderers show `name`, `labels.separator`, then `text` (`instrument_text`), and never read the traits.
+- Graphical renderers use `name` as the accessible name, `text` as the description, and both as the fallback when an instrument cannot be drawn.
+- The host writes both, because units, number formats and alarm wording are the product's.
+
+**Value text.** `display` is the value as the host writes it, with its own number format, unit and locale, for example « 1,2 m » with a decimal comma. When present it is not empty, and it is bounded like `text`. Graphical renderers write it as the value text. Without it, they write the value with `%.Nf`, where N is the number of digits of the contract's `step`, with a full stop as the decimal mark. Renderers never interpret the contract's printf-like `format`; the web module still does, from the trait (KmsConsole's review: a format subset in the raster would duplicate the host and get locales wrong).
+
+**Ranges.** The contract's `ranges` trait carries CSS colours, so a document may not carry it. The host gives `ranges` with a role instead:
 - `Normal` is drawn in the accent;
 - `Warning` is drawn in the scheme's warning colour;
 - `Alarm` is drawn in the scheme's error colour.
 
 Every range is also marked by tick shape or hatching, so colour is never the only cue. The web adapter turns roles into the module's `ranges` trait, with colours taken from the `--manyui-*` tones.
 
-**Kinds.** A closed list in `manyui-core`, from stage 1 (section 5). Any other kind is refused (`DocumentError::InstrumentKind`).
+**Kinds.** `InstrumentKind` is a closed, `#[non_exhaustive]` enum of the stage-1 kinds (section 5), written as the contract's `_kind` in JSON. Any other kind is refused.
 
-**Traits.** A map from trait name to a JSON value, validated against a pinned copy of the contract's specs for that kind.
-- Every value is checked against the contract's spec: type, bounds, enumerated values and array sizes.
-- These traits are refused (`DocumentError::InstrumentTrait`):
+**Traits.** Each trait is validated against a pinned copy of the contract's specs for the instrument's kind:
+- The specs are a **generated Rust table** in `manyui-core`: for each trait, its type, bounds, enumerated values, maximum array size and writer. The table is generated from the contract by a script kept with it, not read by a schema engine at run time. `manyui-core` takes no JSON or schema dependency (Installer's review).
+- If the table is heavy, it sits behind a default-on `instruments` feature. Without that feature, an instrument is refused like an unknown kind. Installer turns the feature off.
+- Each value must match its spec. A trait may appear only once.
+- These traits are refused:
   - an unknown trait;
   - a trait whose writer is not `host`, except `value`, which the host writes in indicator mode;
   - the anywidget and ipywidgets framework traits;
+  - `_kind`, which `kind` replaces;
+  - `label` and `ranges`, which `name` and `ranges` replace;
   - `_session`, `_heartbeat`, `skin`, `style`, `theme`, `size`, `tooltip` and `visible`.
 
-  Colours and the theme come from the renderer's scheme. `skin` is SVG source, so a document never carries it. Size is layout, which stays with the renderer. A tooltip would be shown on hover only.
-- Non-finite numbers travel as the contract's strings `"nan"`, `"inf"` and `"-inf"`.
+  Colours and the theme come from the renderer's scheme. `skin` is SVG source, which a document never carries. Size is layout, which stays with the renderer. A tooltip would only be shown on hover.
+- In JSON, non-finite numbers travel as the contract's strings `"nan"`, `"inf"` and `"-inf"`. `manyui-json` maps them to `TraitValue::NonFinite` for traits whose spec allows them, and to `Text` otherwise.
 - `mode`, when present, must be `"indicator"` in stage 1.
 - **Derived traits** (`alarm_level` and the annunciator states) are not computed by any ManyUI renderer. The host computes them and states them in `text`. A renderer draws limits as marks, never an alarm it worked out itself (see the safety notice).
 
-**Text equivalent.** `text` is required and not empty. Example: « Niveau : 1,2 m (bas 0,5 m, haut 4,5 m) ». It is the whole widget for text renderers, the accessible name and description for graphical renderers, and the fallback when a kind cannot be drawn. The host writes it because units, number formats and alarm wording are the product's, as for MUI-055's drawing area.
+**Where it may appear.** In the body only. It is never in the footer and never a choice. A document that holds an instrument is never a private view: `PrivateView::new` refuses it with `OnScreenError::InstrumentInPrivateView { widget }`, as it does a drawing area.
 
-**Where it may appear.** In the body only:
-- never in the footer;
-- never a choice;
-- never in a `PrivateView`;
-- never next to a `Slot` in the same group.
+**Limits**, all counted by `Document::new`, so the Rust API and JSON agree:
 
-**Limits.**
-- Traits: 16 KiB of JSON per instrument and 256 KiB per document.
-- Arrays: at most the contract's `maxItems`, and never more than 4096 items. A sparkline therefore holds at most 4096 values.
+| What | Limit |
+|---|---|
+| Traits per instrument | 64 |
+| Bytes of each string (a trait's text, `name`, `text`, `display`) | 1024 |
+| Items of an array | the contract's `maxItems`, and never more than 4096 (a sparkline holds at most 4096 values) |
+| Ranges per instrument | 16, each with finite `from` ≤ `to` |
+| Per document, all instruments together | 65,536 numbers and 262,144 bytes of trait strings |
 
-**JSON.** `manyui-document/1` gains:
+**Errors.** `DocumentError::InvalidInstrument { widget, problem }`, where `InstrumentProblem` is `#[non_exhaustive]`:
+- `Kind`
+- `Name`
+- `Text`
+- `Display`
+- `Trait { name }`: unknown, repeated or refused
+- `Value { name }`: does not match its spec
+- `Writer { name }`
+- `Mode`
+- `Range`
+- `TooLarge`
+
+The trait name is public. The JSON codes are `instrument.kind`, `instrument.name`, `instrument.text`, `instrument.display`, `instrument.trait`, `instrument.value`, `instrument.writer`, `instrument.mode`, `instrument.range` and `instrument.too-large`. A problem added later gives `instrument.invalid`. `instrument-in-footer` covers the footer. These follow the codes of MUI-055.
+
+**Contract version.** `manyui-core` pins one version of the contract, `INSTRUMENT_CONTRACT_VERSION`, and that version decides which documents are valid. Bumping it is a breaking change, recorded in the CHANGELOG. The web check in section 3 compares `contract.json`'s `version` with this same constant.
+
+**JSON.** `manyui-document/1` gains this widget. The encoder writes its fields in the order shown, `display` only when present and `ranges` only when not empty, and the traits in their order:
 
 ```json
-{"type": "instrument", "id": "level", "kind": "tank",
- "traits": {"value": 1.2, "min": 0, "max": 5, "unit": "m", "lo": 0.5, "hi": 4.5, "label": "Niveau"},
- "text": "Niveau : 1,2 m (bas 0,5 m, haut 4,5 m)"}
+{"type": "instrument", "id": "level", "kind": "tank", "name": "Niveau",
+ "text": "1,2 m (bas 0,5 m, haut 4,5 m)", "display": "1,2 m",
+ "ranges": [{"from": 0, "to": 0.5, "role": "alarm"}, {"from": 4.5, "to": 5, "role": "warning"}],
+ "traits": {"value": 1.2, "min": 0, "max": 5, "unit": "m", "lo": 0.5, "hi": 4.5}}
 ```
 
-The type is added to the JSON Schema. A document without an instrument encodes byte-identically, and an older decoder refuses a document that has one (`deny_unknown_fields`).
+Roles are lowercase. The type is added to the JSON Schema. A document without an instrument encodes byte-identically, and an older decoder refuses a document that has one (`deny_unknown_fields`).
 
 **What a document never carries:** code, a module URL, CSS, SVG, or a CSS colour.
 
@@ -88,12 +128,12 @@ The type is added to the JSON Schema. A document without an instrument encodes b
 
 | Renderer | Stage 1 |
 |---|---|
-| `manyui-cli`, `manyui-tui`, `manyui-cells`, `webterminal` | The label trait (if any), the separator, then `text`. Line and TUI goldens do not change for documents without instruments. |
+| `manyui-cli`, `manyui-tui`, `manyui-cells`, `webterminal` | `name`, the separator, then `text` (`instrument_text`); the traits are never read. Line and TUI goldens do not change for documents without instruments. |
 | `manyui-raster` (KMS, `manyui-desktop`) | Draws each stage-1 kind natively from its traits, as shapes like the progress bar. Ranges, limits and the value are drawn in the scheme's colours, never in a CSS colour from the traits. The value is always written as text too, so colour is never the only cue. Instruments scroll with the body like any widget. Each kind has a minimum box (section 5). An instrument that cannot be drawn, because of its kind or because the column is narrower than its minimum width, is shown as its text equivalent in a box. That fallback is per instrument, never a refused frame. The renderer reports each fallback, with the instrument's ID and kind and no text, so that the host can log it as it logs targets. |
 | `web` | Draws with the library's own front end, if the host gave it one (below). Otherwise, or on any failure, it shows the text equivalent. |
 
 **The web host for AFM modules.** `mount(element, { …, instruments })`, where `instruments = { module, css, contract }` are URLs the **host** serves on its own origin.
-- They are pinned by the host. The component checks that `contract.json` has `format` 1, its `version` equal to the one `manyui-core` pins, and the kind among its non-abstract widgets.
+- They are pinned by the host. The component checks that `contract.json` has `format` 1, its `version` equal to `manyui-core`'s `INSTRUMENT_CONTRACT_VERSION`, and the kind among its non-abstract widgets.
 - For each instrument it creates an AFM model over the validated traits:
   - `get` and `on("change:…")` work;
   - `set`, `save_changes` and `send` are dropped in stage 1, so nothing leaves the widget.
@@ -145,7 +185,7 @@ anywidget-instruments is BSD-3-Clause, a permissive licence that MUI-054 allows.
 ## 7. Order
 
 1. This specification, reviewed by Installer (`manyui-core`), KmsConsole (`manyui-raster` on KMS) and ClusterConsole (`web`).
-2. `manyui-core` and `manyui-json`: `Widget::Instrument`, the pinned contract subset and its validation, the JSON encoding and schema, and the text renderers. This needs Installer's review; line and TUI goldens stay unchanged.
+2. `manyui-core` and `manyui-json`: `Widget::Instrument`, `TraitValue`, the generated table of the stage-1 specs and its validation, the private-view refusal, the JSON encoding and schema, and the text renderers. This needs Installer's review; line and TUI goldens stay unchanged.
 3. `manyui-raster`: the stage-1 drawings, with goldens in light and dark (run on the build machine).
 4. `web`: the AFM host in the component, tested in headless Chromium under the strict CSP, with the pinned industrial bundle.
 5. A first consumer, or an example application if none (open question 1).
