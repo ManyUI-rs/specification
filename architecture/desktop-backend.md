@@ -70,7 +70,7 @@ Ordered so that DiskMap stops depending on GPL code first:
 5. Accessibility with AccessKit (§5).
 6. Rings, once specified.
 
-`manyui-slint`'s own logic, without Slint, is the owner's code: key mapping (`keys.rs`), row flattening (`rows.rs`) and theme contrast (`theme.rs`). the owner may relicense it under MIT by a written decision. It is then ported into `manyui-raster` or `manyui-desktop`. Nothing derived from Slint or from `document.slint` is ported.
+`manyui-slint`'s own logic, without Slint, is the owner's code: key mapping (`keys.rs`), row flattening (`rows.rs`) and theme contrast (`theme.rs`). the owner, their sole author, relicensed these three files under MIT on 2026-12-24 (« Relicence MIT de `keys.rs`, `rows.rs` et `theme.rs` »), as of `gui-slint` `c6f3072`. They are ported into `manyui-raster` or `manyui-desktop` with that note. Nothing derived from Slint or from `document.slint` is ported.
 
 Each stage is on a branch, reviewed by Installer for anything in `manyui-core` or `manyui-raster`.
 
