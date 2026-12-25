@@ -48,6 +48,12 @@ Someone discovering ManyUI-rs should see within a minute what one document gives
   - instruments (a tank, a gauge, a LED);
   - a screen in Arabic or Hebrew, right to left (MUI-057);
   - a notice screen.
+  - a notes application, in several screens that share one vocabulary, so the gallery also shows how a real product is cut into documents:
+    - the workspace: a vault selector, an explorer of notes as a tree with a search field, the open notes as tabs (a dirty one marked), a tags panel with counts, the selected note's text read only, and a status line;
+    - creating a vault: a name entry, a choice between plain and encrypted storage with a sentence on what losing the password means, OK and Back;
+    - unlocking an encrypted vault: a secret entry, with the refusal shown after a wrong password;
+    - closing a tab with unsaved changes: a confirmation whose default keeps the draft;
+    - the results of a saved view: a list with filter and sort, each row opening a note.
 - **PG-21 (M).** The gallery's templates shall be the same files as fixtures in `manyui-template`'s tests, checked and filled in its CI, so that no example on the site can stop working without a test failing.
 - **PG-22 (S).** Each example should open in the playground in one click, and its TOML should be copyable as is.
 
