@@ -5,7 +5,7 @@ SPDX-License-Identifier: MIT
 
 # Unicode text in both directions (MUI-057)
 
-Status: **draft** (the owner, 2026-12-25: "the core must support every kind of character, and right-to-left as well as left-to-right text"). Not approved, not implemented. It needs Installer's review, since it changes `manyui-core`, and the reviews of KmsConsole and DesktopApp (raster, desktop) and ClusterConsole (web).
+Status: **approved** (the owner, 2026-12-25: "the core must support every kind of character, and right-to-left as well as left-to-right text"). Reviewed by Installer (core) and DesktopApp (raster, desktop); KmsConsole and ClusterConsole are to review stage 4 and the web stage after the fact. Stage 1 (core and JSON) is in `manyui-rs` ebb59d9 and stage 2 (`web`) in web 962e063; stages 3 to 5 are not implemented.
 
 Requirements use EARS. Priorities use MoSCoW: **M** must, **S** should, **C** could, **W** won't (this time).
 
