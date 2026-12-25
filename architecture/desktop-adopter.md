@@ -13,6 +13,8 @@ Fold in DesktopApp's review (2026-12-25), checked against `winit` 0.30.13, `acce
 
 Fold in Installer's review (2026-12-25): its answers to questions 2 to 5 and 9 to 12, selection and undo as must for text areas, the conditions of the MUI-022 amendment for bare-letter shortcuts, and its conditions should the owner ever adopt a local echo (§2.9.5).
 
+Fold in ClusterConsole's review (2026-12-25): its answers to questions 2 and 14 (a binary channel for image pixels on the web, `File` objects for drops), and its points on images, item commands, states and editable areas in `web`.
+
 Requirements use EARS. Priorities use MoSCoW: **M** must, **S** should, **C** could, **W** won't (this time).
 
 ## 1. Why
@@ -123,9 +125,15 @@ Document::with_thumbnail(widget, item, column, Thumbnail) // a cell of a tree or
 **Decoding.**
 - **IM-10 (M).** No renderer shall decode an image format (PNG, JPEG, GIF, WebP, SVG or any other). The host decodes, with the decoder of its choice under a permissive licence, and supplies pixels.
 - **IM-11 (S).** A host should check an image's declared width, height, pixel count and byte size (`width × height × 4`) against IM-02 and IM-03 before it decodes it, so that a decompression bomb fails before allocating.
-- **IM-12 (M).** `web` shall draw the same pixels on a canvas (`ImageData`, `putImageData` or `createImageBitmap` from raw RGBA), and shall never create an `<img>`, a `data:` URL or a blob URL from a document, so that the browser decodes nothing for it.
+- **IM-12 (M).** `web` shall draw images on a canvas only (`ImageData`, `putImageData` or `createImageBitmap` from raw RGBA). It shall never create an `<img>`, a `data:` URL or a blob URL from a document, so that the browser decodes nothing for it, and shall never call `toDataURL` or `toBlob`. The canvas's width and height are in image pixels, and its CSS size is `width / scale` by `height / scale` logical pixels. It carries `role="img"` with `aria-label` set to the alt (IM-24). While the pixels are absent, the box sits at its final size (IM-15) (ClusterConsole's review).
 - **IM-13 (W).** SVG images, this time.
 - **IM-14 (M).** For an animated GIF, WebP or PNG, the host shall supply the first frame only. Animation is under study (§2.9.4).
+
+**Pixels on the web** (ClusterConsole's review).
+- **IM-26 (M).** `web` shall take an image's pixels through a binary channel beside the document. The JSON keeps the `image` metadata and a pixel key (`pixel_key`: a digest, or an ID and a revision). The component gets the pixels by a binary call, as a view on WebAssembly memory, and copies them at once into an `ImageData`, since memory can grow and detach the view.
+- **IM-27 (M).** The component shall ask only for the keys it has not drawn, so that an unchanged image is never sent again.
+- **IM-28 (M).** Inline base64 `rgba` shall stay for thumbnails (128 × 128 at most, about 87 KiB) and as the portable form for other hosts and for goldens.
+- **IM-29 (S).** `web` should have a lower budget of pixels present, about 16 MiB, since phones are the limit; IM-18's windowing does the rest. The reason: 64 MiB becomes about 85 MiB of base64, then `JSON.parse`, then a decode, on every revision.
 
 **Drawing.**
 - **IM-20 (M).** Text renderers (`manyui-cli`, `manyui-tui`, `manyui-cells`, `webterminal`) shall show an `Image` as one `Text` line built by the core, `image_text(alt, labels)`: `Labels::image` in brackets with the alt, `[image: Photo of the team at the stand]` with `Labels::english()`.
@@ -140,7 +148,7 @@ Document::with_thumbnail(widget, item, column, Thumbnail) // a cell of a tree or
 - **IM-31 (M).** No renderer shall fetch an image, follow a URL or load a remote resource. Whether a mail's remote images are fetched is the host's decision (tracking pixels), and the host supplies pixels only for what it fetched.
 - **IM-32 (M).** An image's colours carry no meaning by themselves (MUI-030): what matters is said in `alt` or in the surrounding text, by the host.
 
-**JSON.** `manyui-document/1` gains the type `image`, with `type`, `id`, `alt`, `width`, `height`, `scale`, then `rgba` (standard base64, padded) only when the pixels are present. Thumbnails are a top-level `thumbnails` list of `{"widget", "item", "column", "width", "height", "scale", "rgba"}`, absent when empty. The limits apply to the decoded bytes. Base64 adds a third: at 64 MiB of pixels present, a revision is about 85 MiB of JSON. `manyui-intent/1` gains the event `image_need`. The codes are `image.alt`, `image.size`, `image.length`, `image.scale`, `image.too-large`, `image.thumbnail`, `image.invalid` and `image-in-footer`.
+**JSON.** `manyui-document/1` gains the type `image`, with `type`, `id`, `alt`, `width`, `height`, `scale`, then either `rgba` (standard base64, padded) or `pixel_key` (IM-26) only when the pixels are present. Thumbnails are a top-level `thumbnails` list of `{"widget", "item", "column", "width", "height", "scale", "rgba"}`, absent when empty. The limits apply to the decoded bytes. Base64 adds a third: at 64 MiB of pixels present, a revision is about 85 MiB of JSON. `manyui-intent/1` gains the event `image_need`. The codes are `image.alt`, `image.size`, `image.length`, `image.scale`, `image.too-large`, `image.thumbnail`, `image.invalid` and `image-in-footer`.
 
 ### 2.2 MUI-059: Text area
 
@@ -205,6 +213,7 @@ enum MarkKind { Spelling, Grammar, Other } // #[non_exhaustive]
 - **TA-54 (M).** `manyui-raster` shall lay out and shape again only the lines that changed since the previous frame: it compares the new value with the previous one by common prefix and suffix, in O(n), shapes again only the lines between them, and caches shaped lines by content. Re-sending a 1 MiB value per key in process costs well under 1 ms; shaping it again would not (DesktopApp's review). At these limits the desktop needs no windowing of the value.
 - **TA-56 (S).** The value should be shared (`Arc<str>`), so that a revision does not copy it, and the core should validate only the edited range of a value against the previous revision's, where it can.
 - **TA-55 (S).** Speech should follow MUI-048 §5, and Up and Down should speak the line reached.
+- **TA-57 (M).** In `web`, and in any renderer that draws an escaped copy of a value, edits and caret offsets shall refer to the host's original value, never to the escaped `display` copy, which is for drawing only. This applies to MUI-048's web stage as well (ClusterConsole's review).
 
 **JSON.** The type `text_area`, with `type`, `id`, `label`, `value`, `caret`, `max_length`, `max_lines`, `enabled`, then `error` and `marks` only when present. Marks are `{"start": 3, "end": 6, "kind": "spelling", "note": "Unknown word"}`. Edits use the `entry` event of `manyui-intent/1`.
 
@@ -283,6 +292,12 @@ struct CommandIntent { screen_id, revision, widget, item, command }
 - **IA-24 (S).** A destructive command should be set apart in a menu (last, after a separator), never by colour alone.
 - **IA-25 (C).** A swipe on a row (trackpad or touch, left or right) could give a command the host has already declared for it, such as archive or delete, as a `CommandIntent` through the gate. The host says which command each direction gives. A swipe is a renderer gesture, never the only way to a command (MailClient's review).
 
+**On the web** (ClusterConsole's review).
+- **IA-26 (M).** `web` shall call `preventDefault` on `contextmenu` only over items that have commands. Elsewhere the browser's menu stays, for copying text.
+- **IA-27 (S).** A touch long press competes with text selection and the callout, so it should be tested on iOS and Android.
+- **IA-28 (M).** The menu shall be the component's own DOM, with the focus moved into it and returned on Escape (IA-23).
+- **IA-29 (M).** A command shall only be an intent: a destructive one still goes through the host's own confirmed paths (IA-04).
+
 **JSON.** A top-level `item_commands` object by widget ID, with `{"id", "label", "enabled", "destructive", "shortcut"}` and the shortcut as `{"key": "r", "primary": true}`; a top-level `shortcuts` object by choice ID; both absent when empty. `manyui-intent/1` gains the event `command`.
 
 ### 2.5 MUI-062: Widget states: loading, empty, error, offline
@@ -299,10 +314,10 @@ Document::with_state(widget, WidgetState) // a document mark, absent when none
 - **WS-03 (M).** `Loading` and `Error` may sit beside rows still held, such as a list being refreshed. Rows stay focusable and selectable; nothing is activated by a state.
 - **WS-04 (M).** Text renderers shall draw `Loading` and `Empty` as a `Text` holding the host's text, and `Error` as a `Warning` holding it, after the widget's header and before its rows.
 - **WS-05 (M).** `manyui-raster` shall write the text in the widget's area, with the warning prefix for `Error`, so that it never rests on colour. **(C)** A static busy mark for `Loading`; an animated one only once animations are specified (§2.9.4).
-- **WS-06 (M).** Graphical renderers shall give the state to assistive technology: busy for `Loading` where the platform has it (`aria-busy` on the web), the text as the widget's description, and an `Error` announced politely once when it appears or changes.
+- **WS-06 (M).** Graphical renderers shall give the state to assistive technology: busy for `Loading` where the platform has it (`aria-busy` on the web), the text as the widget's description, and an `Error` announced politely once when it appears or changes. `web` shall use one `aria-live="polite"` region per component, not per widget, so that failing lists do not flood the reader (ClusterConsole's review).
 - **WS-07 (M).** A retry shall be a choice or a command of the host, never automatic.
 - **WS-08 (M).** Hover, press and focus visuals shall stay the renderer's. A document never carries them, they carry no information, and hover emits nothing (MUI-029, MUI-034).
-- **WS-09 (S).** `Offline` should be a state distinct from `Error` (MailClient's review). The host's text alone would not suffice: an error is drawn as a warning and announced, while offline data is not a failure of the widget. Its rows stay usable, possibly stale, and the host may queue commands. Renderers draw `Offline` as a `Text`, not a `Warning`, give it as the widget's description, and announce it once when it appears. Like `Loading`, it may sit beside rows held.
+- **WS-09 (S).** `Offline` should be a state distinct from `Error` (MailClient's review). The host's text alone would not suffice: an error is drawn as a warning and announced, while offline data is not a failure of the widget. Its rows stay usable, possibly stale, and the host may queue commands. Renderers draw `Offline` as a `Text`, not a `Warning`, give it as the widget's description, and announce it once when it appears. Like `Loading`, it may sit beside rows held. ClusterConsole would use it too, for stale but readable data.
 
 **JSON.** A top-level `states` object by widget ID: `{"inbox": {"state": "loading", "text": "Loading messages"}}`, absent when empty.
 
@@ -357,7 +372,12 @@ A message opens in its own window; a compose window lives beside the main one; f
 - **MW-13 (M).** A drop shall report at most 1024 paths, counted on the batch of MW-10b, and say that it was cut when there were more.
 - **MW-14 (S).** A host should be able to mark a widget as a drop target (a document mark by widget ID), so that the renderer draws its own feedback while files hover over that widget only, on platforms that give a position during a drag.
 - **MW-15 (M).** Dropping shall never be the only way: a host shall offer another path to the same result (a command, a text entry for a path, the platform's file chooser), since text renderers have no drop.
-- **MW-16 (S).** `web` should report a drop as the browser's `File` objects to the host's callback, never reading them (§4, question 14).
+- **MW-16 (M).** `web` shall report a drop to the host's `onFileDrop` option as the browser's `File` objects, and shall never read them (ClusterConsole's review):
+  - only `dataTransfer.files`: string items and `text/uri-list` are ignored, a dropped URL is never fetched, and no object URL is ever created;
+  - at most 1024 files, with a `cut` flag (MW-13);
+  - the target is found in the drawn frame (MUI-029); a drop is input, never an intent (MW-11);
+  - `preventDefault` on `dragover` and `drop` inside the component's element only, never page-wide, and even when `onFileDrop` is absent, so that a stray drop cannot navigate away;
+  - a dropped directory arrives as a `File` and is passed on as it is.
 - **MW-17 (W, later).** Dragging from the app to the file system or to another application (`text/uri-list`), this time. It is explicitly not refused. Meanwhile a "Save as" command (MUI-061) covers it (MailClient's review).
 
 ### 2.9 Under study
@@ -491,19 +511,19 @@ Proposed order, each stage on a branch, with Installer's review for anything in 
 
 | | core, JSON | `manyui-cli` | `manyui-tui`, `webterminal` | `manyui-raster` (KMS) | `manyui-desktop` | `web` |
 |---|---|---|---|---|---|---|
-| MUI-058 Image | widget, thumbnails, limits, pixel windowing, untrusted mark | `[image: alt]`; a thumbnail's cell text | `[image: alt]`; a thumbnail's cell text | scaled drawing, thumbnails, fallback box, `ImageNeed` | AccessKit image | canvas from RGBA |
+| MUI-058 Image | widget, thumbnails, limits, pixel windowing, untrusted mark | `[image: alt]`; a thumbnail's cell text | `[image: alt]`; a thumbnail's cell text | scaled drawing, thumbnails, fallback box, `ImageNeed` | AccessKit image | canvas from RGBA, binary pixel channel |
 | MUI-059 Text area | widget, LF rule, marks, inserts | value lines, marks listed | editing, status line for marks | wrapping, scrolling, underlines | IME, text runs, marks | editing (ClusterConsole's MUI-048 choice) |
 | MUI-060 macOS, Windows | none | none | none | none (goldens shared) | platforms, keys, quarter scales | none |
 | MUI-061 Commands | marks, shortcuts, intent, check | command line syntax | command overlay | menu overlay | menu, shortcuts | menu, shortcuts |
 | MUI-062 States | marks, checks, offline | text or warning line | text or warning line | text in area | busy, description | `aria-busy`, text |
 | MUI-063 System fonts | none | none | none | font provider interface; never on KMS | `fontdb` provider | none (the browser's) |
 | MUI-064 GPU | none | none | none | none | optional `wgpu` present | none |
-| MUI-065 Windows, drop | unique screen IDs across windows | none | none | none | windows, close request, drops (Wayland data device) | `File` drop (S) |
+| MUI-065 Windows, drop | unique screen IDs across windows | none | none | none | windows, close request, drops (Wayland data device) | `File` drop to `onFileDrop` |
 
 ## 4. Questions for review
 
 1. **The owner:** are popups, tooltips and modals covered as read in §2 (menus by MUI-061, a modal as a screen or a window, tooltips only repeating visible text)? Is dragging items within the app (a message onto a folder) needed, or does a "Move to" command (MUI-061) suffice? *Answered by MailClient's review: covered; "Move to" replaces dragging within the app; drag out stays (W) later (MW-17); resizable panes and a calendar grid are noted in §2.9.6.*
-2. **Installer, DesktopApp:** image limits: 16 Mpx an image with each side at most 16,384 (MailClient's review, replacing 4096 px a side), 64 MiB an image (DesktopApp's review, so that IM-02 and IM-03 agree), 64 MiB of pixels present and 1024 images a document, with pixel windowing (IM-15 to IM-18). **ClusterConsole:** pixels inline as base64 in `manyui-document/1`, or beside the document through a binary call of the component? *Installer's answer: no objection; it uses neither images nor text areas.*
+2. **Installer, DesktopApp:** image limits: 16 Mpx an image with each side at most 16,384 (MailClient's review, replacing 4096 px a side), 64 MiB an image (DesktopApp's review, so that IM-02 and IM-03 agree), 64 MiB of pixels present and 1024 images a document, with pixel windowing (IM-15 to IM-18). **ClusterConsole:** pixels inline as base64 in `manyui-document/1`, or beside the document through a binary call of the component? *Installer's answer: no objection; it uses neither images nor text areas.* *ClusterConsole's answer: a binary channel beside the document on the web, base64 kept for thumbnails and as the portable form, and a web budget of about 16 MiB (IM-26 to IM-29).*
 3. **Installer:** may images and text areas, which can make a document of tens of MiB, stay in `Document`, which is `Clone` and compared, with `Arc` sharing (IM-04)? Partly answered by pixel windowing: only the pixels present count (IM-03). *DesktopApp's review: a clone is one reference count per image; hosts reuse the `Arc` of unchanged images; the cache is keyed on the pointer and the target size (IM-04, IM-23); base64 adds a third.* *Installer's answer: accepted, with `Arc` sharing, equality by pointer first, `Debug` without bytes and CR-01, on the condition of CR-07.*
 4. **Installer, DesktopApp:** text area limits (262,144 scalar values, 1 MiB, 65,536 lines) with one revision per edit (MUI-048): is re-sending a 1 MiB value per key acceptable in process, or should a long value be windowed like a collection? *MailClient's review: TA-54 becomes (M), TA-56 (S) is added, and a local echo is an option under study (§2.9.5).* *DesktopApp's review: re-sending is fine in process, reshaping is not; TA-54 names the method; no windowing on the desktop at these limits.* *Installer's answer: no objection; re-sending is fine in process, and a host behind a socket keeps its areas small (TA-12).*
 5. **Installer, KmsConsole:** in the TUI, OK from a text area only by leaving it with Tab, since terminals cannot report Primary+Enter? *Answered by Installer: yes; Escape stays Back and Ctrl+C is never trapped or held (TA-23).*
@@ -515,5 +535,5 @@ Proposed order, each stage on a branch, with Installer's review for anything in 
 11. **Installer:** the line-mode syntax for a command on a numbered row. *Answered: two steps, the row then a numbered list of its commands with 0 for back (IA-22).*
 12. **Installer, DesktopApp:** system fallback off by default where missing glyphs are refused (FF-06)? *Answered by DesktopApp and Installer: yes (FF-06, now M).*
 13. **DesktopApp:** where `wgpu`'s present returns no result, is "present returned" the right point for `presented`, as `Ok` from `softbuffer` is today? *Answered: yes, with Fifo, a frame latency of 1, and no present of a lost or outdated surface (GP-04).*
-14. **DesktopApp:** `winit` does not report dropped files on Wayland at the version pinned, to be confirmed. If so, `manyui-desktop` handles the Wayland data device itself, as it does `tablet-v2`. **ClusterConsole:** `File` objects passed to the host for a drop on the web? *DesktopApp's answer: confirmed for 0.30.13; plan in MW-10a, batching in MW-10b, position optional. ClusterConsole's answer is still awaited.*
+14. **DesktopApp:** `winit` does not report dropped files on Wayland at the version pinned, to be confirmed. If so, `manyui-desktop` handles the Wayland data device itself, as it does `tablet-v2`. **ClusterConsole:** `File` objects passed to the host for a drop on the web? *DesktopApp's answer: confirmed for 0.30.13; plan in MW-10a, batching in MW-10b, position optional.* *ClusterConsole's answer: yes, `File` objects to `onFileDrop`, never read (MW-16).*
 15. **The owner:** which machine, with a real GPU and a Wayland session, is the reference for MUI-064's measurement (GP-06)? It is named here by its role.
