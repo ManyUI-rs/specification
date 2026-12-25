@@ -1,6 +1,6 @@
 # Text entry and forms (MUI-048, draft)
 
-Status: draft, not implemented. DesktopApp reviewed the desktop, speech and model points, and Installer answered its two questions, on 2026-12-25; both are folded in below. the owner asked on 2026-12-25 for more input fields, Rust first. The KMS graphical renderer's plan reserved MUI-048 for "a public text-entry widget" (kms-graphical-renderer §6.3), for fields such as a host name. Reviewers: Installer (`manyui-core`, `manyui-cli`, `manyui-tui`), KmsConsole (`manyui-raster` on KMS), DesktopApp (desktop, speech) and ClusterConsole (`web`).
+Status: draft, not implemented. DesktopApp reviewed the desktop, speech and model points, Installer answered its two questions, and KmsConsole reviewed the raster and KMS points, on 2026-12-25; all are folded in below. ClusterConsole's web question is open. the owner asked on 2026-12-25 for more input fields, Rust first. The KMS graphical renderer's plan reserved MUI-048 for "a public text-entry widget" (kms-graphical-renderer §6.3), for fields such as a host name. Reviewers: Installer (`manyui-core`, `manyui-cli`, `manyui-tui`), KmsConsole (`manyui-raster` on KMS), DesktopApp (desktop, speech) and ClusterConsole (`web`).
 
 ## 1. Why
 
@@ -98,12 +98,15 @@ It does not check that the result fits `max_length`. The host clips or refuses, 
 - While an entry has the focus, the TUI also places the **terminal's real cursor** at the caret, and hides it otherwise: speakup and braille follow the hardware cursor, not reverse video (DesktopApp's review).
 
 **`manyui-raster`.**
-- A one-line box with the label above it, and the value in the body text.
-- The caret is a 2 px bar at scale 1, drawn only when the box has the focus. It does not blink, so frames stay deterministic for the goldens.
-- A value too long for the box scrolls so that the caret stays visible.
+- A one-line box with the label above it, and the value in the body text. The box takes the column's full width, and never less than 12 body ems; in a narrower column the entry is drawn in the text form (`{label}{separator}{value}`) instead, as an instrument falls back to its text, and the frame is never refused for it (KmsConsole's review).
+- The caret is a 2 px bar at scale 1, in the text colour, which keeps at least 3:1 against the box fill in both schemes. It is drawn only when the box has the focus, and the focused box also gets the focus ring, so the focus never rests on the caret alone. It does not blink, so frames stay deterministic for the goldens.
+- Scrolling, a pinned rule so that every renderer and golden agrees: the box scrolls as little as it can to keep the caret visible, with a margin of one body em on the side the caret is moving towards; `Home` shows the value's start and `End` its end; a value that fits is never scrolled. A pointer press maps through the scroll offset to the nearest cluster boundary.
 - The error is drawn under the box in the error colour, with the warning prefix, so that it does not rely on colour.
+- In the footer, the box, its label and an error take about three lines: the footer grows by that much and the body shrinks (and pages) to make room, nothing overlaps, and the hints line is unchanged.
 - Focus order: the list, the entries in document order, then Back and OK.
 - A pointer press focuses and places the caret.
+- The 1024-scalar value limit and the 4096-byte budget are fine for KMS. If shaping a long value is slow there, only the visible run is shaped.
+- On KMS there is no input method: an `Insert` comes only from decoded keys (xkb, with dead keys and compose already committed).
 
 **Desktop (gui-desktop).** The raster drawing, plus (DesktopApp's review):
 - IME only while an entry has the focus: `set_ime_allowed(true)` when one gains it, `false` when it leaves, so the input method never swallows list keys or shortcuts. On a focused `SecretEntry`, `ImePurpose::Password`;
@@ -156,6 +159,6 @@ A form is a screen with several `TextEntry`s, perhaps other controls, and OK (MU
 
 1. Installer (answered 2026-12-25, folded in): accept relative edits on an earlier revision of the same screen, with the three rules of section 4 (key order, Enter and Escape held and revision-bound, only the host's own echo).
 2. Installer (answered 2026-12-25, folded in): allowed in the footer, at most one entry (`TextEntry` or `SecretEntry`) per footer.
-3. KmsConsole: the caret bar, the scroll rule, and an error drawn under the box. Are the minimum width and the 1024-character limit right for KMS?
+3. KmsConsole (answered 2026-12-25, folded in): the caret in the text colour, at least 3:1 against the fill, with the focus ring on the box; the pinned scroll rule; the footer grows by about three lines and the body pages; a full-width box, never under 12 body ems, else the text form; the limits are right for KMS, which has no input method.
 4. ClusterConsole: should the web use an element marked `contenteditable` with no content of its own and `beforeinput`, or an `<input>` reset after each event?
 5. DesktopApp (answered 2026-12-25, folded in): speech on focus and after each new document, never from the key; winit's IME events are enough with the rules of section 5; AccessKit needs a `TextRun` child for the caret; `Caret(To(n))` stays revision-bound; grapheme clusters; no right-to-left text yet.
