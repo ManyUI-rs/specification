@@ -134,18 +134,25 @@ Roles are lowercase. The type is added to the JSON Schema. A document without an
 | `manyui-raster` (KMS, `manyui-desktop`) | Draws each stage-1 kind natively from its traits, as shapes like the progress bar. Ranges, limits and the value are drawn in the scheme's colours, never in a CSS colour from the traits. The value is always written as text too, so colour is never the only cue. Instruments scroll with the body like any widget. Each kind has a minimum box (section 5). An instrument that cannot be drawn, because of its kind or because the column is narrower than its minimum width, is shown as its text equivalent in a box. That fallback is per instrument, never a refused frame. The renderer reports each fallback, with the instrument's ID and kind and no text, so that the host can log it as it logs targets. |
 | `web` | Draws with the library's own front end, if the host gave it one (below). Otherwise, or on any failure, it shows the text equivalent. |
 
-**Accessibility on the desktop** (gui-desktop, DesktopApp, 2026-12-25). `manyui-raster` gives each instrument an accessibility node, `Role::Instrument`, named by `name`, with the value text as its value and `text` as its description. The texts it writes are public, so the platform layer formats nothing itself: `instrument_value_text`, `bargraph_texts` and `kpi_difference_text`. gui-desktop maps the node to AccessKit as follows:
-- `Meter` (an AT-SPI level bar), with its value, minimum and maximum when they are finite: gauge, meter, dial, tank, thermometer, fill slide, analog indicator, seven-segment and KPI tile;
+**Accessibility on the desktop** (gui-desktop, DesktopApp, 2026-12-25; amended after Orca, below). `manyui-raster` gives each instrument an accessibility node, `Role::Instrument`, named by `name`, with the value text as its value and `text` as its description. The texts it writes are public, so the platform layer formats nothing itself: `instrument_value_text`, `bargraph_texts` and `kpi_difference_text`. gui-desktop maps the node to AccessKit roles as follows:
+- `Meter` (an AT-SPI level bar): gauge, meter, dial, tank, thermometer, fill slide, analog indicator, seven-segment and KPI tile;
 - `Image`: LED, stack light and bar graph, whose value is not one number;
 - `Group`: an instrument drawn as its text box (`Targets::instrument_fallbacks()`).
 
-accesskit_atspi_common 0.21.2 drops the value text, and a role description would turn the role into "extended". So the description carries everything a screen reader says:
-- the value text;
-- what the shape shows (an LED on or off, the stack light's tiers, each bar, the KPI's difference);
-- the range role, such as « dans la plage normale »;
-- the host's `text`.
+**What is said: name first, no value interface** (DesktopApp's Orca test, 2026-12-25: Orca 50.3 and speech-dispatcher 0.12.1 in a NixOS VM test; the tables of what Orca said before and after, in French and English, are in gui-desktop `docs/accessibility.md`). Instruments take no focus, so a screen reader reads them only by flat review, which says each object's **name** and nothing else, and by the object navigator. The first mapping, with the value as a number (an AT-SPI Value interface with bounds) and everything else in the description, failed there:
+- with a Value interface, Orca made a value zone of the line, and flat review said « vide » / "blank": not even the name;
+- the object said the number as Python writes it (« 4.2 », « 12345.6 » on a French screen), then the value again from the description;
+- an image said its name only in flat review, so the states were lost;
+- the text box (a panel with no children) said its text twice.
 
-These words are gui-desktop's own access labels, in French and English, and never name a colour.
+So, for every instrument:
+- **The name** holds what the drawing shows, in the screen's language: `name`, then the value text as drawn, then what the shape shows (an LED's state, the stack light's tiers, each bar, the KPI's difference to its target), then the range role the value is drawn in, such as « dans la plage normale ». Example: « Pression d'entrée, 4,2 bar, dans la plage normale ».
+- **The description** is the host's `text`, and it is dropped when it only repeats the value text.
+- **No numeric value and no bounds**, for any kind, the unbounded ones (seven-segment, KPI tile) included: no AT-SPI Value interface. The value is in the name, as drawn.
+- **The text box** is named with its text and has no description.
+- The roles are unchanged.
+
+These words are gui-desktop's own access labels, in French and English, and never name a colour: lamps say their state, tiers their label, ranges their role. Only instruments have been through Orca so far, under X11; Wayland was checked by an AT-SPI dump only. Text entries and the other widgets are still to be tested the same way. Seen on the way and not ours: at Orca's default punctuation level, speech-dispatcher separates a decimal separator from the digits after it (« 4 ,2 bar ») for every application.
 
 **The web host for AFM modules.** `mount(element, { …, instruments })`, where `instruments = { module, css, contract }` are URLs the **host** serves on its own origin.
 - They are pinned by the host. The component checks that `contract.json` has `format` 1, its `version` equal to `manyui-core`'s `INSTRUMENT_CONTRACT_VERSION`, and the kind among its non-abstract widgets.
