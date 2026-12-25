@@ -1,6 +1,6 @@
 # Text entry and forms (MUI-048, draft)
 
-Status: draft, not implemented. DesktopApp reviewed the desktop, speech and model points on 2026-12-25; they are folded in below. the owner asked on 2026-12-25 for more input fields, Rust first. The KMS graphical renderer's plan reserved MUI-048 for "a public text-entry widget" (kms-graphical-renderer §6.3), for fields such as a host name. Reviewers: Installer (`manyui-core`, `manyui-cli`, `manyui-tui`), KmsConsole (`manyui-raster` on KMS), DesktopApp (desktop, speech) and ClusterConsole (`web`).
+Status: draft, not implemented. DesktopApp reviewed the desktop, speech and model points, and Installer answered its two questions, on 2026-12-25; both are folded in below. the owner asked on 2026-12-25 for more input fields, Rust first. The KMS graphical renderer's plan reserved MUI-048 for "a public text-entry widget" (kms-graphical-renderer §6.3), for fields such as a host name. Reviewers: Installer (`manyui-core`, `manyui-cli`, `manyui-tui`), KmsConsole (`manyui-raster` on KMS), DesktopApp (desktop, speech) and ClusterConsole (`web`).
 
 ## 1. Why
 
@@ -42,7 +42,7 @@ Widget::TextEntry {
 - `value` holds no right-to-left character in this stage, since `manyui-raster` refuses right-to-left text: `EntryProblem::Direction` (`entry.direction`), and `check_entry_intent` refuses an `Insert` holding one, so a frame is never refused for a typed character (DesktopApp's review).
 - `error`, when present, is not empty and is bounded like `label`. The renderer shows it with the field and gives it as the field's description, so the person hears it on the field and not only somewhere else on the screen. A form's other messages stay ordinary `Warning` widgets.
 - Errors: `DocumentError::InvalidEntry { widget, problem: EntryProblem }`, with `Label`, `Value` (a control character), `Direction`, `TooLong`, `Caret` (beyond the value or inside a cluster) and `Error`; `#[non_exhaustive]`.
-- Where it may appear: in the body. The footer is refused (`EntryInFooter`), as it is for the other controls (`ControlInFooter`). A document holding one is never a `PrivateView` (`EntryInPrivateView`). It is never a choice.
+- Where it may appear: in the body or in the footer, as `SecretEntry` may (Installer's question pattern keeps the input line in the footer, next to the hints and OK, so that it never scrolls away from its prompt; the footer is always shown whole, and one line fits). A footer holds at most one entry, `TextEntry` or `SecretEntry` (`DocumentError::EntriesInFooter`). A document holding one is never a `PrivateView` (`EntryInPrivateView`). It is never a choice.
 - `Document::has_entry()`.
 
 Later kinds use the same mechanism: a number entry with bounds and a step, a toggle, and instrument controls (MUI-056, stage 2 of controls). They are separate proposals.
@@ -74,7 +74,10 @@ enum TextEdit {
 
 It does not check that the result fits `max_length`. The host clips or refuses, and words why in `error`.
 
-**Revisions.** An edit is relative: it applies at the host's caret, never to a value the renderer copied. So edits typed before the next document arrives still compose in order. An `Insert`, `Backspace`, `Delete` or relative caret move (`Left`, `Right`, `Home`, `End`) made on an earlier revision of the **same screen** is therefore accepted by the check, as long as the widget is still an enabled `TextEntry`. `Caret(To(n))` is absolute, computed on the frame shown, and would point elsewhere after pending inserts: it stays revision-bound (`StaleRevision`), as every other intent does under MUI-027 (DesktopApp's review). This is the one exception, and section 9 asks Installer about it.
+**Revisions.** An edit is relative: it applies at the host's caret, never to a value the renderer copied. So edits typed before the next document arrives still compose in order. An `Insert`, `Backspace`, `Delete` or relative caret move (`Left`, `Right`, `Home`, `End`) made on an earlier revision of the **same screen** is therefore accepted by the check, as long as the widget is still an enabled `TextEntry`. `Caret(To(n))` is absolute, computed on the frame shown, and would point elsewhere after pending inserts: it stays revision-bound (`StaleRevision`), as every other intent does under MUI-027 (DesktopApp's review). This is the one exception, and section 9 asks Installer about it. Installer's review adds three rules:
+- **Order.** The renderer sends entry intents in key order, and the host applies them in arrival order.
+- **Everything else stays revision-bound** (MUI-027), Enter (OK) and Escape (Back) included. A renderer with edits in flight holds Enter and Escape until the document that follows its last edit arrives, then sends them on that revision. Otherwise typing then pressing Enter fast either loses the Enter (stale) or confirms a value the person has not seen.
+- **Only the host's own echo.** The exception covers edits composing on the host's echo of earlier edits, nothing else. A host that changes the value itself (clears it after an error, fills a default) gives a new `screen_id`, or marks the revision after which earlier edits are refused (`Widget::TextEntry` carries no such mark in this stage, so a new `screen_id` is the way). Otherwise keys typed before the change would apply to a value the person never saw.
 
 **Keys, on the renderer side.** While a text entry has the focus:
 - printable characters, and the input method's committed text, give `Insert`;
@@ -123,7 +126,7 @@ It does not check that the result fits `max_length`. The host clips or refuses, 
 
 `manyui-document/1` gains the widget type `text_entry`, with its fields in this order: `type`, `id`, `label`, `value`, `caret`, `max_length`, `enabled`, and `error` only when present.
 
-The codes are `entry-in-footer`, `entry.label`, `entry.value`, `entry.too-long`, `entry.caret`, `entry.error` and `entry.invalid`.
+The codes are `entries-in-footer`, `entry.label`, `entry.value`, `entry.too-long`, `entry.caret`, `entry.error` and `entry.invalid`.
 
 `manyui-intent/1` gains the event `entry`:
 ```json
@@ -151,8 +154,8 @@ A form is a screen with several `TextEntry`s, perhaps other controls, and OK (MU
 
 ## 9. Questions for review
 
-1. Installer: should edits made on an earlier revision of the same screen be accepted (section 4), or should every intent stay revision-bound and the renderer hold keys until the new document arrives?
-2. Installer: should a text entry be refused in the footer, as proposed, or allowed, as `SecretEntry` is for your passphrase line?
+1. Installer (answered 2026-12-25, folded in): accept relative edits on an earlier revision of the same screen, with the three rules of section 4 (key order, Enter and Escape held and revision-bound, only the host's own echo).
+2. Installer (answered 2026-12-25, folded in): allowed in the footer, at most one entry (`TextEntry` or `SecretEntry`) per footer.
 3. KmsConsole: the caret bar, the scroll rule, and an error drawn under the box. Are the minimum width and the 1024-character limit right for KMS?
 4. ClusterConsole: should the web use an element marked `contenteditable` with no content of its own and `beforeinput`, or an `<input>` reset after each event?
 5. DesktopApp (answered 2026-12-25, folded in): speech on focus and after each new document, never from the key; winit's IME events are enough with the rules of section 5; AccessKit needs a `TextRun` child for the caret; `Caret(To(n))` stays revision-bound; grapheme clusters; no right-to-left text yet.
