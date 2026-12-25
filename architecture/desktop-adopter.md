@@ -9,6 +9,8 @@ Status: draft. It records the owner's decisions of 2026-12-25 below. Not impleme
 
 Fold in MailClient's review (2026-12-25): its answers to questions 1, 2 and 4, its three blocking points (thumbnails in cells, bare-letter shortcuts, swipe gestures) and its smaller points are folded in below.
 
+Fold in DesktopApp's review (2026-12-25), checked against `winit` 0.30.13, `accesskit` 0.25.2, `accesskit_atspi_common` 0.21.2 and `manyui-raster` 7d31370: its answers to questions 3, 4, 6, 7, 12, 13 and 14, the measurement of MUI-064, five defects (IM-03, GP-02, IM-22, MW-05, TA-22) and the order of work.
+
 Requirements use EARS. Priorities use MoSCoW: **M** must, **S** should, **C** could, **W** won't (this time).
 
 ## 1. Why
@@ -97,8 +99,8 @@ Document::with_thumbnail(widget, item, column, Thumbnail) // a cell of a tree or
 **Model.**
 - **IM-01 (M).** The core shall refuse an image whose `alt` is empty (`ImageProblem::Alt`). The text equivalent is always the host's.
 - **IM-02 (M).** The core shall refuse an image whose `width` or `height` is 0 or more than `MAX_IMAGE_SIDE` (16,384), whose pixel count `width × height` is more than `MAX_IMAGE_PIXELS` (16 Mpx, 16,777,216) (`ImageProblem::Size`), whose `pixels`, when present, are not `width × height × 4` bytes long (`ImageProblem::Length`), or whose `scale` is not 1, 2 or 3 (`ImageProblem::Scale`). A pixel count rather than a side limit lets a long, narrow image through (MailClient's review).
-- **IM-03 (M).** `Document::new` shall refuse an image of more than `MAX_IMAGE_BYTES` (16 MiB of RGBA) and a document whose pixels present, images and thumbnails together, hold more than 64 MiB, or whose images number more than 1024 (`ImageProblem::TooLarge`). Only the pixels present count: an image waiting for its pixels (IM-15) counts its alt only. The values are proposed for review (§4, question 2).
-- **IM-04 (M).** Cloning a document shall not copy pixels: they are shared (`Arc`). Equality shall compare the bytes, and may first compare the pointers.
+- **IM-03 (M).** `Document::new` shall refuse an image of more than `MAX_IMAGE_BYTES`, which is `MAX_IMAGE_PIXELS × 4` (64 MiB of RGBA at 16 Mpx), so that IM-02 and IM-03 agree, and a document whose pixels present, images and thumbnails together, hold more than 64 MiB, or whose images number more than 1024 (`ImageProblem::TooLarge`). Only the pixels present count: an image waiting for its pixels (IM-15) counts its alt only. The values are proposed for review (§4, question 2).
+- **IM-04 (M).** Cloning a document shall not copy pixels: they are shared (`Arc`), so a clone costs one reference count per image. Equality shall compare the pointers first, then the bytes. **(S)** A host should reuse the same `Arc` for an image that has not changed between revisions, so that equality and the renderer's cache (IM-23) stay cheap (DesktopApp's review).
 - **IM-05 (M).** The `Debug` of an image shall print its width, height, scale and byte length, never its bytes.
 - **IM-06 (M).** An `Image` widget shall appear in the body only, never in the footer and never as a choice (`DocumentError::ImageInFooter`). A document that holds an image or a thumbnail is never a `PrivateView` (`OnScreenError::ImageInPrivateView`). A recovery key's QR code is never an image: it stays a slot (MUI-018).
 - **IM-07 (M).** An image shall never be an action by itself. A pointer press on an `Image` emits nothing, and a press on a thumbnail is a press on its row or tile (MUI-029). A host that wants a clickable picture puts a choice, a link or an item command (MUI-061) next to it, with its own label.
@@ -117,7 +119,7 @@ Document::with_thumbnail(widget, item, column, Thumbnail) // a cell of a tree or
 
 **Decoding.**
 - **IM-10 (M).** No renderer shall decode an image format (PNG, JPEG, GIF, WebP, SVG or any other). The host decodes, with the decoder of its choice under a permissive licence, and supplies pixels.
-- **IM-11 (S).** A host should check an image's declared dimensions against the limits of IM-02 and IM-03 before it decodes it, so that a decompression bomb fails before allocating.
+- **IM-11 (S).** A host should check an image's declared width, height, pixel count and byte size (`width × height × 4`) against IM-02 and IM-03 before it decodes it, so that a decompression bomb fails before allocating.
 - **IM-12 (M).** `web` shall draw the same pixels on a canvas (`ImageData`, `putImageData` or `createImageBitmap` from raw RGBA), and shall never create an `<img>`, a `data:` URL or a blob URL from a document, so that the browser decodes nothing for it.
 - **IM-13 (W).** SVG images, this time.
 - **IM-14 (M).** For an animated GIF, WebP or PNG, the host shall supply the first frame only. Animation is under study (§2.9.4).
@@ -125,8 +127,8 @@ Document::with_thumbnail(widget, item, column, Thumbnail) // a cell of a tree or
 **Drawing.**
 - **IM-20 (M).** Text renderers (`manyui-cli`, `manyui-tui`, `manyui-cells`, `webterminal`) shall show an `Image` as one `Text` line built by the core, `image_text(alt, labels)`: `Labels::image` in brackets with the alt, `[image: Photo of the team at the stand]` with `Labels::english()`.
 - **IM-21 (M).** `manyui-raster` shall draw an image at its logical size (`width / scale` by `height / scale`, times the display scale), scaled down to fit the column while keeping its aspect ratio, and never scaled up beyond its logical size. Scaling shall be deterministic (an area-average filter in integer or non-fused float arithmetic), so that goldens are stable.
-- **IM-22 (M).** `manyui-raster` shall composite straight alpha over the surface colour, and shall never draw an image over another widget or over the footer.
-- **IM-23 (S).** A renderer should not rescale an image whose pixels and target size have not changed since the previous frame.
+- **IM-22 (M).** `manyui-raster` shall composite straight alpha over the surface colour in sRGB-encoded values, as it does today, not in linear light, so that the goldens stay stable, and shall never draw an image over another widget or over the footer.
+- **IM-23 (S).** A renderer should not rescale an image whose pixels and target size have not changed since the previous frame. It keys its cache of scaled images on the pixels' `Arc` pointer and the target size.
 - **IM-24 (M).** Graphical renderers shall expose an image to assistive technology as an image named by `alt` (AccessKit `Role::Image`; on the web a canvas with `role="img"` and `aria-label`).
 - **IM-25 (M).** Where an image cannot be drawn (the column is narrower than 16 logical pixels, or the renderer lacks memory), the renderer shall draw its text equivalent in a box, per image, never refusing the frame, as an instrument does (MUI-056).
 
@@ -135,7 +137,7 @@ Document::with_thumbnail(widget, item, column, Thumbnail) // a cell of a tree or
 - **IM-31 (M).** No renderer shall fetch an image, follow a URL or load a remote resource. Whether a mail's remote images are fetched is the host's decision (tracking pixels), and the host supplies pixels only for what it fetched.
 - **IM-32 (M).** An image's colours carry no meaning by themselves (MUI-030): what matters is said in `alt` or in the surrounding text, by the host.
 
-**JSON.** `manyui-document/1` gains the type `image`, with `type`, `id`, `alt`, `width`, `height`, `scale`, then `rgba` (standard base64, padded) only when the pixels are present. Thumbnails are a top-level `thumbnails` list of `{"widget", "item", "column", "width", "height", "scale", "rgba"}`, absent when empty. The limits apply to the decoded bytes. `manyui-intent/1` gains the event `image_need`. The codes are `image.alt`, `image.size`, `image.length`, `image.scale`, `image.too-large`, `image.thumbnail`, `image.invalid` and `image-in-footer`.
+**JSON.** `manyui-document/1` gains the type `image`, with `type`, `id`, `alt`, `width`, `height`, `scale`, then `rgba` (standard base64, padded) only when the pixels are present. Thumbnails are a top-level `thumbnails` list of `{"widget", "item", "column", "width", "height", "scale", "rgba"}`, absent when empty. The limits apply to the decoded bytes. Base64 adds a third: at 64 MiB of pixels present, a revision is about 85 MiB of JSON. `manyui-intent/1` gains the event `image_need`. The codes are `image.alt`, `image.size`, `image.length`, `image.scale`, `image.too-large`, `image.thumbnail`, `image.invalid` and `image-in-footer`.
 
 ### 2.2 MUI-059: Text area
 
@@ -173,7 +175,7 @@ enum MarkKind { Spelling, Grammar, Other } // #[non_exhaustive]
 **Caret and keys.**
 - **TA-20 (M).** The caret shall stay a logical offset in scalar values on a cluster boundary (UT-06).
 - **TA-21 (M).** When Up, Down, Page Up or Page Down is pressed, or Home or End (which go to the start and end of the visual line), the renderer shall compute the new offset from its own layout of the frame on screen and send `Caret(To(n))`, which stays revision-bound and held while edits are in flight. Primary+Home and Primary+End send the relative `Home` and `End` (start and end of the value).
-- **TA-22 (M).** While a text area has the focus, Enter shall insert a line break, and Tab and Shift+Tab shall move the focus out of it, so that the keyboard is never trapped (WCAG 2.1.2). Tab never inserts a character.
+- **TA-22 (M).** While a text area has the focus, Enter shall insert a line break, and Tab and Shift+Tab shall move the focus out of it, so that the keyboard is never trapped (WCAG 2.1.2). Tab never inserts a character. While an input method is composing, Enter commits the composition and inserts no line break (TA-53).
 - **TA-23 (S).** On the desktop and the web, Primary+Enter should be the screen's OK (MUI-052) while a text area has the focus. In the TUI, OK is reached by leaving the area with Tab (§4, question 5).
 - **TA-24 (M proposed by MailClient, pending Installer's review).** A selection, held by the host as an `anchor` beside the caret, should let Shift with a caret key extend it, an `Insert` replace it, and Backspace or Delete remove it. This changes `TextEdit`, shared with MUI-048, and needs Installer's review. Until then there is no selection, as in MUI-048. MailClient says that composing mail needs it in practice.
 - **TA-25 (M proposed by MailClient, pending Installer's review).** Undo and redo as intents (`TextEdit::Undo`, `Redo`), applied by the host, which keeps the history. Until Installer's review, this stays (C).
@@ -187,7 +189,9 @@ enum MarkKind { Spelling, Grammar, Other } // #[non_exhaustive]
 - **TA-41 (M).** `manyui-raster` shall draw a mark as an underline whose shape tells its kind (spelling wavy, grammar double, other dotted), so that the kind does not rest on colour (MUI-030). When the caret is inside a mark, the mark's kind and note shall be written under the area as text.
 - **TA-42 (M).** `manyui-tui` shall underline a mark where the terminal can, and shall always write the kind and note of the mark under the caret on the area's status line, since the Linux VT shows underline as a colour.
 - **TA-43 (M).** Line mode shall list the marks after the value, one per line, as `{kind}{separator}{line}:{column} {note}`, with `Labels` words for the kinds.
-- **TA-44 (M).** `manyui-desktop` shall expose marks to assistive technology, with the spelling or grammar state on the text runs that hold them, where AccessKit has one (§4, question 6).
+- **TA-44 (M).** `manyui-desktop` shall set marks in AccessKit: it splits the text runs at mark boundaries and sets, on each run inside a mark, `is_spelling_error` and `invalid` (`Spelling`, `Grammar`, or `True` for `Other`). As with UT-34, this promises nothing about what a platform adapter passes on: `accesskit_atspi_common` 0.21.2 exports neither, so nothing reaches Orca on Linux today.
+- **TA-46 (M).** The path that always works shall be text: TA-41's written kind and note, and the kind and note of the mark under the caret in the area's accessible description.
+- **TA-47 (S).** The missing export should be reported upstream to AccessKit, and the Windows and macOS adapters checked under PF-09 (DesktopApp's review).
 - **TA-45 (C).** A mark could carry item commands (MUI-061), such as suggested corrections, applied by the host. MailClient's review keeps it.
 
 **Renderers.**
@@ -195,7 +199,7 @@ enum MarkKind { Spelling, Grammar, Other } // #[non_exhaustive]
 - **TA-51 (M).** `manyui-tui` shall edit as MUI-048 does, with Enter as a line break (TA-22), wrapping at grapheme clusters, and the terminal's real cursor at the caret.
 - **TA-52 (M).** `manyui-raster` shall wrap lines at the box width (UAX #14 and grapheme clusters), scroll vertically to keep the caret visible with one line of margin, and keep the caret, focus ring and error rules of MUI-048 §5. It chooses the box's height from the space available, at least three lines.
 - **TA-53 (M).** `manyui-desktop` shall handle input methods as MUI-048's desktop stage does: composition at the caret, never in the document, only committed text sent.
-- **TA-54 (M).** `manyui-raster` shall lay out and shape again only the lines that changed since the previous frame.
+- **TA-54 (M).** `manyui-raster` shall lay out and shape again only the lines that changed since the previous frame: it compares the new value with the previous one by common prefix and suffix, in O(n), shapes again only the lines between them, and caches shaped lines by content. Re-sending a 1 MiB value per key in process costs well under 1 ms; shaping it again would not (DesktopApp's review). At these limits the desktop needs no windowing of the value.
 - **TA-56 (S).** The value should be shared (`Arc<str>`), so that a revision does not copy it, and the core should validate only the edited range of a value against the previous revision's, where it can.
 - **TA-55 (S).** Speech should follow MUI-048 §5, and Up and Down should speak the line reached.
 
@@ -212,7 +216,7 @@ enum MarkKind { Spelling, Grammar, Other } // #[non_exhaustive]
 - **PF-05 (M).** A key binding shall be written with a `Primary` modifier, which is Cmd on macOS and Ctrl elsewhere: clipboard, item commands (MUI-061) and OK from a text area (TA-23).
 - **PF-06 (M).** If a key event produces text, such as AltGr (reported as Ctrl+Alt on Windows) or Option on macOS, then the renderer shall treat it as text and never as a shortcut.
 - **PF-07 (S).** The macOS caret moves (Option+Left and Right by word, Cmd+Left and Right to the line's ends, Cmd+Up and Down to the value's ends) should map to the same caret intents as the other platforms' keys.
-- **PF-08 (M).** `manyui-desktop` shall draw at the platform's scale factor, including fractional ones (125 % and 150 % on Windows). Where `manyui-raster` supports only integer scales, it shall draw at the next integer scale and let the platform scale down, and say so (§4, question 7).
+- **PF-08 (M).** `manyui-desktop` shall map the platform's scale factor to `manyui-raster`'s `Scale { quarters }`, so that 125, 150, 175 and 200 % are exact. Any other factor (Wayland's fractional-scale-v1 counts in 120ths, such as 1.33) shall round up to the next quarter, and the platform scales the window down a little. Goldens exist per quarter step. Scaling to integers only is not the rule (DesktopApp's review).
 - **PF-09 (S).** One screen-reader run per platform (VoiceOver on macOS, Narrator or NVDA on Windows) should check names, roles, text entries and instruments, as the Orca run did on Linux.
 - **PF-10 (M).** What stays Linux-only shall be stated: `manyui-kms` (the KMS interface) and the `tablet-v2` pen input of MUI-055. Drawing areas are drawn on every platform, but report pen events only on Wayland. `Slot` and `PrivateView` stay refused in every window (MUI-053).
 - **PF-11 (M).** The platforms' SDKs and toolchains (Xcode, the Windows SDK) are build tools under their own licences, never in a crate's dependency graph. This is to be acknowledged by the owner, as Bun was (MUI-036) (§4, question 8).
@@ -299,8 +303,8 @@ MUI-057 stage 4 embeds Latin, Arabic and Hebrew fonts (UT-33). A mail client mee
 - **FF-03 (M).** System fallback shall never be available in `manyui-kms`, and shall be off in the headless goldens, which keep the embedded fonts only.
 - **FF-04 (M).** No system font shall be embedded, copied to disk or shipped. Only its metadata is cached, in memory. System fonts are the platform's, so MUI-054's rule on font data is unaffected.
 - **FF-05 (M).** When neither embedded nor system fonts cover a cluster, UT-14 and UT-14a shall apply: one visible replacement, or a refused frame where the host asked for that.
-- **FF-06 (S).** Where the host asks to refuse missing glyphs (UT-14a), system fallback should be off unless the host enables both, since a system font can make two names look alike (§4, question 12).
-- **FF-07 (S).** Scanning the system's fonts should not delay the first frame by more than 50 ms: it runs lazily, on the first cluster not covered.
+- **FF-06 (M).** Where the host asks to refuse missing glyphs (UT-14a), system fallback shall be off by default, and on only if the host enables both. The risk is confusable names: a system font the product never tested can draw two different names alike, or draw a character the embedded fonts would have refused, on a confirmation whose object must be read exactly (DesktopApp's review).
+- **FF-07 (S).** Scanning the system's fonts should not delay the first frame by more than 50 ms: the `fontdb` scan runs lazily, on the first cluster the embedded fonts do not cover.
 - **FF-08 (C).** Colour emoji from the system font (Apple Color Emoji, Segoe UI Emoji, Noto Color Emoji), where `swash` draws its colour format.
 
 ### 2.7 MUI-064: GPU presentation
@@ -308,14 +312,15 @@ MUI-057 stage 4 embeds Latin, Arabic and Hebrew fonts (UT-33). A mail client mee
 The raster frame is presented through the GPU, for speed only. Nothing about what is drawn changes.
 
 - **GP-01 (M).** `manyui-desktop` shall offer presentation with `wgpu` (MIT or Apache-2.0) behind an optional cargo feature, off by default. `softbuffer` stays the reference backend.
-- **GP-02 (M).** `manyui-raster` shall keep drawing the canvas on the CPU. The GPU path shall only upload the damaged rectangles to a texture in a non-sRGB format and copy it to the surface one to one, with no filtering, no colour conversion, no shader effect, no shadow and no blur, so that what is presented is pixel-identical to the `softbuffer` path.
+- **GP-02 (M).** `manyui-raster` shall keep drawing the canvas on the CPU. The GPU path shall only upload the damaged rectangles to a texture and copy it to a surface in a non-sRGB format (`Bgra8Unorm` or `Rgba8Unorm`), one to one, with no filtering, no colour conversion, no shader effect, no shadow and no blur, so that what is presented is pixel-identical to the `softbuffer` path. The copy is `copy_texture_to_texture` where the formats match and the surface allows `COPY_DST`, which not every backend does; otherwise a blit with nearest sampling and no conversion. If the surface offers no non-sRGB format, GP-05's fallback applies.
 - **GP-03 (M).** A test shall read the presented texture back, with a software adapter on the build machine (Mesa's lavapipe or llvmpipe), and compare it pixel by pixel with the canvas.
-- **GP-04 (M).** The gate's rule shall hold: `ControllerGate::presented` is called only after the GPU path's present call has returned for that frame, the closest observable point, documented as such (§4, question 13).
+- **GP-04 (M).** The gate's rule shall hold: `ControllerGate::presented` is called only after the GPU path's present call has returned for that frame, the same point as `Ok` from `softbuffer`, under two conditions: (a) `PresentMode::Fifo` with `desired_maximum_frame_latency` 1; (b) a frame whose `get_current_texture` gave a lost or outdated surface is not presented, `presented` is not called for it, and GP-05's fallback applies (DesktopApp's review).
 - **GP-05 (M).** If no adapter can be created or the surface is lost, then `manyui-desktop` shall fall back to `softbuffer`, with the same behaviour, and report it to the host.
-- **GP-06 (M).** Measure first. Before the feature is merged, both backends shall be measured on the same scenarios: scrolling a windowed table of 100,000 rows, typing in a text area, opening a menu, at 2560 × 1440 physical pixels. `wgpu` is merged only if it is measurably faster there.
-- **GP-07 (S).** The 99th percentile of draw plus present for a scroll step should stay under 4 ms (240 Hz) on the reference machine, and under 16 ms on a modest one. Where it does not, the cause is measured first; it is likely to be the CPU drawing, not presentation.
+- **GP-06 (M).** Measure first. Before the feature is merged, both backends, from the same build, shall be measured on the same scenarios at 2560 × 1440 physical pixels: scrolling a windowed table of 100,000 rows, typing in a text area, opening a menu. The speed criterion needs a reference machine with a real GPU and a Wayland session, named here by its role once the owner chooses it (§4, question 15): the build machine has no GPU and no display, and lavapipe runs on the CPU. Method: `wp_presentation` timestamps, or timers around draw and present, p50 and p99 over at least 1000 steps. `wgpu` is merged only if it is measurably faster there.
+- **GP-07 (S).** The 99th percentile of draw plus present for a scroll step should stay under 4 ms (240 Hz) on the reference machine, and under 16 ms on a modest one. The build machine serves GP-03 (pixel identity on lavapipe) and criterion benches of `manyui-raster`'s CPU draw time on the three scenarios of GP-06; where the target is missed, the cause is measured first, and it is likely to be the CPU drawing, not presentation.
 - **GP-08 (S).** The renderer should draw only on damage, never continuously, so that a high refresh rate costs nothing while nothing changes.
 - **GP-09 (W).** GPU rasterisation of paths and text (such as `vello`), shadows and blur, this time.
+- **GP-10 (C).** Wayland `wp_presentation` feedback, for measurement only, never for the gate.
 
 ### 2.8 MUI-065: Multiple windows and file drop
 
@@ -326,16 +331,19 @@ A message opens in its own window; a compose window lives beside the main one; f
 - **MW-02 (M).** Each window shall show one document, with its own controller and its own gate. An intent from a window shall act only on that window's presented frame, and shall name its window.
 - **MW-03 (M).** Screen IDs shall be unique across the windows of a process, so that no intent can be taken for another window's screen (MUI-002).
 - **MW-04 (M).** When the platform asks to close a window, `manyui-desktop` shall report it to the host as an event and keep the window open. The host decides, for example after asking about an unsent draft: MailClient needs this for its drafts.
-- **MW-05 (M).** A window title is public text from the host, bounded like a label, drawn by the platform, and never a secret: it is shown in task switchers (MUI-018).
+- **MW-05 (M).** A window title is public text from the host, bounded like a label, and never a secret (MUI-018): it reaches the compositor and the task switcher. It shall never be untrusted text, or shall be escaped first (MUI-043), since no renderer can mark it there.
 - **MW-06 (C).** A window could name an owner window, so that the platform keeps it above. Refusing the owner's intents meanwhile is the host's.
 - **MW-07 (M).** On a desktop, a modal is a screen of the window, or a window the host opens. On every other renderer it is a screen. No renderer invents one.
 
 **File drop.**
-- **MW-10 (M).** When files are dropped on a window, `manyui-desktop` shall report a `FileDrop { window, paths, position, target }` to the host, where `target` is the widget and item found under the drop in the presented frame (MUI-029), or none. It shall report drops only over the presented frame.
+- **MW-10 (M).** When files are dropped on a window, `manyui-desktop` shall report a `FileDrop { window, paths, position: Option<_>, target: Option<_> }` to the host, where `target` is the widget and item found under the drop in the presented frame (MUI-029). `position` and `target` are none where the platform gives no position, which is documented per platform: `winit` 0.30's `DroppedFile` carries none, and `CursorMoved` is not delivered during a drag on X11 or Windows. Where a position is known, drops are reported only over the presented frame.
+- **MW-10a (M).** On Wayland, where `winit` 0.30.13 reports neither `DroppedFile` nor `HoveredFile`, `manyui-desktop` shall take drops itself, as it does `tablet-v2` (MUI-055): it gets `wl_display` and `wl_surface` from `raw-window-handle`, opens a foreign-display `wayland-client` backend with its own queue, binds `wl_data_device_manager` per seat, accepts `text/uri-list` offers, and parses `file://` URIs into paths without touching them (MW-12). There the position is known.
+- **MW-10b (M).** On X11, macOS and Windows, where `DroppedFile` comes once per file with no end marker, `manyui-desktop` shall batch the files until the next event that is not a drop, and report them as one `FileDrop`.
+- **MW-10c (S).** MW-10 to MW-10b should be checked again when `winit` moves to 0.31, which has drag events with a position (DesktopApp's review).
 - **MW-11 (M).** A drop shall be input to the host, never an intent: it activates nothing, as a `PenEvent` (MUI-055). What follows is the host's, such as a new document asking to attach the files.
 - **MW-12 (M).** The renderer shall never open, read, stat or follow a dropped path, and shall never draw one unless the host puts it in a document.
-- **MW-13 (M).** A drop shall report at most 1024 paths, and say that it was cut when there were more.
-- **MW-14 (S).** A host should be able to mark a widget as a drop target (a document mark by widget ID), so that the renderer draws its own feedback while files hover over that widget only.
+- **MW-13 (M).** A drop shall report at most 1024 paths, counted on the batch of MW-10b, and say that it was cut when there were more.
+- **MW-14 (S).** A host should be able to mark a widget as a drop target (a document mark by widget ID), so that the renderer draws its own feedback while files hover over that widget only, on platforms that give a position during a drag.
 - **MW-15 (M).** Dropping shall never be the only way: a host shall offer another path to the same result (a command, a text entry for a path, the platform's file chooser), since text renderers have no drop.
 - **MW-16 (S).** `web` should report a drop as the browser's `File` objects to the host's callback, never reading them (§4, question 14).
 - **MW-17 (W, later).** Dragging from the app to the file system or to another application (`text/uri-list`), this time. It is explicitly not refused. Meanwhile a "Save as" command (MUI-061) covers it (MailClient's review).
@@ -454,37 +462,38 @@ Publication on crates.io. Consumers pin git revisions, and versions stay SemVer 
 
 Proposed order, each stage on a branch, with Installer's review for anything in `manyui-core`, `manyui-cli` or `manyui-tui`:
 
-0. This proposal, reviewed by Installer, DesktopApp, KmsConsole and ClusterConsole. MUI-057 stage 4 (raster and desktop shaping) goes on in parallel: MailClient needs it before anything else is useful.
-1. **MUI-059 and MUI-058**, the compose window and the message view: core and JSON with the text renderers, then `manyui-raster` with goldens, then `manyui-desktop` (IME, AccessKit), then `web`.
+0. This proposal, reviewed by Installer, DesktopApp, KmsConsole and ClusterConsole. MUI-057 stage 4 (raster and desktop shaping) goes on in parallel: MailClient needs it before anything else is useful, and text areas need its shaping first (DesktopApp's review).
+1. **MUI-059, then MUI-058** (DesktopApp's review), the compose window and the message view: core and JSON with the text renderers, then `manyui-raster` with goldens, then `manyui-desktop` (IME, AccessKit), then `web`.
 2. **MUI-061 and MUI-062**, the mail list: commands, shortcuts and menus; states.
 3. **MUI-060**, macOS and Windows, once the test machines exist (PF-03).
-4. **MUI-063, MUI-064 and MUI-065**: system fonts, GPU presentation after measurement, windows and drops.
+4. **MUI-063, MUI-064 and MUI-065**: system fonts with a lazy `fontdb` scan (FF-07), GPU presentation after measurement on the reference machine (GP-06), windows and drops (with the Wayland data device, MW-10a).
 5. The studies of §2.9, each as its own design note, numbered only once accepted.
 
 | | core, JSON | `manyui-cli` | `manyui-tui`, `webterminal` | `manyui-raster` (KMS) | `manyui-desktop` | `web` |
 |---|---|---|---|---|---|---|
 | MUI-058 Image | widget, thumbnails, limits, pixel windowing, untrusted mark | `[image: alt]`; a thumbnail's cell text | `[image: alt]`; a thumbnail's cell text | scaled drawing, thumbnails, fallback box, `ImageNeed` | AccessKit image | canvas from RGBA |
 | MUI-059 Text area | widget, LF rule, marks, inserts | value lines, marks listed | editing, status line for marks | wrapping, scrolling, underlines | IME, text runs, marks | editing (ClusterConsole's MUI-048 choice) |
-| MUI-060 macOS, Windows | none | none | none | none (goldens shared) | platforms, keys, scale | none |
+| MUI-060 macOS, Windows | none | none | none | none (goldens shared) | platforms, keys, quarter scales | none |
 | MUI-061 Commands | marks, shortcuts, intent, check | command line syntax | command overlay | menu overlay | menu, shortcuts | menu, shortcuts |
 | MUI-062 States | marks, checks, offline | text or warning line | text or warning line | text in area | busy, description | `aria-busy`, text |
 | MUI-063 System fonts | none | none | none | font provider interface; never on KMS | `fontdb` provider | none (the browser's) |
 | MUI-064 GPU | none | none | none | none | optional `wgpu` present | none |
-| MUI-065 Windows, drop | unique screen IDs across windows | none | none | none | windows, close request, drops | `File` drop (S) |
+| MUI-065 Windows, drop | unique screen IDs across windows | none | none | none | windows, close request, drops (Wayland data device) | `File` drop (S) |
 
 ## 4. Questions for review
 
 1. **The owner:** are popups, tooltips and modals covered as read in §2 (menus by MUI-061, a modal as a screen or a window, tooltips only repeating visible text)? Is dragging items within the app (a message onto a folder) needed, or does a "Move to" command (MUI-061) suffice? *Answered by MailClient's review: covered; "Move to" replaces dragging within the app; drag out stays (W) later (MW-17); resizable panes and a calendar grid are noted in §2.9.6.*
-2. **Installer, DesktopApp:** image limits: 16 Mpx an image with each side at most 16,384 (MailClient's review, replacing 4096 px a side), 16 MiB an image, 64 MiB of pixels present and 1024 images a document, with pixel windowing (IM-15 to IM-18). **ClusterConsole:** pixels inline as base64 in `manyui-document/1`, or beside the document through a binary call of the component?
-3. **Installer:** may images and text areas, which can make a document of tens of MiB, stay in `Document`, which is `Clone` and compared, with `Arc` sharing (IM-04)? Partly answered by pixel windowing: only the pixels present count (IM-03).
-4. **Installer, DesktopApp:** text area limits (262,144 scalar values, 1 MiB, 65,536 lines) with one revision per edit (MUI-048): is re-sending a 1 MiB value per key acceptable in process, or should a long value be windowed like a collection? *MailClient's review: TA-54 becomes (M), TA-56 (S) is added, and a local echo is an option under study (§2.9.5).*
+2. **Installer, DesktopApp:** image limits: 16 Mpx an image with each side at most 16,384 (MailClient's review, replacing 4096 px a side), 64 MiB an image (DesktopApp's review, so that IM-02 and IM-03 agree), 64 MiB of pixels present and 1024 images a document, with pixel windowing (IM-15 to IM-18). **ClusterConsole:** pixels inline as base64 in `manyui-document/1`, or beside the document through a binary call of the component?
+3. **Installer:** may images and text areas, which can make a document of tens of MiB, stay in `Document`, which is `Clone` and compared, with `Arc` sharing (IM-04)? Partly answered by pixel windowing: only the pixels present count (IM-03). *DesktopApp's review: a clone is one reference count per image; hosts reuse the `Arc` of unchanged images; the cache is keyed on the pointer and the target size (IM-04, IM-23); base64 adds a third. Installer's answer is still awaited.*
+4. **Installer, DesktopApp:** text area limits (262,144 scalar values, 1 MiB, 65,536 lines) with one revision per edit (MUI-048): is re-sending a 1 MiB value per key acceptable in process, or should a long value be windowed like a collection? *MailClient's review: TA-54 becomes (M), TA-56 (S) is added, and a local echo is an option under study (§2.9.5).* *DesktopApp's review: re-sending is fine in process, reshaping is not; TA-54 names the method; no windowing on the desktop at these limits.*
 5. **Installer, KmsConsole:** in the TUI, OK from a text area only by leaving it with Tab, since terminals cannot report Primary+Enter?
-6. **DesktopApp:** does AccessKit carry a spelling or grammar state per text run, or only per node (`invalid`)? If only per node, split the text runs at mark boundaries?
-7. **DesktopApp, KmsConsole:** fractional scale factors in `manyui-raster`, or the next integer scale scaled down by the platform?
+6. **DesktopApp:** does AccessKit carry a spelling or grammar state per text run, or only per node (`invalid`)? If only per node, split the text runs at mark boundaries? *Answered: per run, by splitting the runs (TA-44); not exported to AT-SPI by `accesskit_atspi_common` 0.21.2, so text is the guaranteed path (TA-46).*
+7. **DesktopApp, KmsConsole:** fractional scale factors in `manyui-raster`, or the next integer scale scaled down by the platform? *DesktopApp's answer: quarter steps, which `manyui-raster` already has (PF-08). KmsConsole's answer is still awaited.*
 8. **The owner:** acknowledge Xcode and the Windows SDK as build tools outside MUI-054, as Bun was. Which machines run the macOS and Windows tests?
 9. **Installer:** `ItemCommand` and `CommandIntent`, to avoid the existing `ItemAction`?
 10. **Installer:** which key opens the command overlay in the TUI, and may a printable fallback open it, given MUI-022? Bare-letter shortcuts are now (S) under IA-14 (MailClient's review): do you accept the MUI-022 amendment they need, with `s` and `S` reserved on table screens and the printable scroll fallbacks reserved? Should type-ahead in lists, if it ever comes, take precedence over them?
 11. **Installer:** the line-mode syntax for a command on a numbered row.
-12. **Installer, DesktopApp:** system fallback off by default where missing glyphs are refused (FF-06)?
-13. **DesktopApp:** where `wgpu`'s present returns no result, is "present returned" the right point for `presented`, as `Ok` from `softbuffer` is today?
-14. **DesktopApp:** `winit` does not report dropped files on Wayland at the version pinned, to be confirmed. If so, `manyui-desktop` handles the Wayland data device itself, as it does `tablet-v2`. **ClusterConsole:** `File` objects passed to the host for a drop on the web?
+12. **Installer, DesktopApp:** system fallback off by default where missing glyphs are refused (FF-06)? *DesktopApp's answer: yes (FF-06, now M). Installer's answer is still awaited.*
+13. **DesktopApp:** where `wgpu`'s present returns no result, is "present returned" the right point for `presented`, as `Ok` from `softbuffer` is today? *Answered: yes, with Fifo, a frame latency of 1, and no present of a lost or outdated surface (GP-04).*
+14. **DesktopApp:** `winit` does not report dropped files on Wayland at the version pinned, to be confirmed. If so, `manyui-desktop` handles the Wayland data device itself, as it does `tablet-v2`. **ClusterConsole:** `File` objects passed to the host for a drop on the web? *DesktopApp's answer: confirmed for 0.30.13; plan in MW-10a, batching in MW-10b, position optional. ClusterConsole's answer is still awaited.*
+15. **The owner:** which machine, with a real GPU and a Wayland session, is the reference for MUI-064's measurement (GP-06)? It is named here by its role.
