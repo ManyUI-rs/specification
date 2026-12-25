@@ -113,7 +113,7 @@ text = { param = "erase_warning" }
 - A parameter's value holding `{ param = … }`, `{ message = … }`, a TOML table literal, controls or bidirectional characters is drawn as text (escaped where MUI-057 says so), never interpreted.
 - A widget list that reuses a template ID, refused naming the parameter; a parameter name used with two types; `id`, `type` or `in` as a parameter; a text entry with a static value; a group reopened after its children ended.
 - Marks the template sets stay after filling.
-- An example of a disk screen and an example of a node list (ClusterConsole's draft, with MUI-062's state: node names literal, labels untrusted, since agents and administrators write them), as the first fixtures. They are examples, not screens a product has adopted: Installer keeps building its screens in code (its own projection, every widget literal), and the web adopter's panels are mostly data. Templates pay off on screens with more fixed structure: settings, accounts, lock screens, dialogs.
+- An example of a disk screen and an example of a node list (ClusterConsole's draft, with MUI-062's state: node names literal, labels untrusted, since agents and administrators write them), as the first fixtures. The node list can only be filled once MUI-062's states exist; until then it is a parse-and-check fixture only. They are examples, not screens a product has adopted: Installer keeps building its screens in code (its own projection, every widget literal), and the web adopter's panels are mostly data. Templates pay off on screens with more fixed structure: settings, accounts, lock screens, dialogs.
 - A message key the catalogue lacks, a file over the bounds, too many widgets, too deep a group.
 
 ## 5. Order
