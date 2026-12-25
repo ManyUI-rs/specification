@@ -41,7 +41,7 @@ Widget::TextEntry {
 - `caret` counts scalar values, as `SecretEntry::length` does, and falls on a grapheme-cluster boundary of `value` (Unicode extended grapheme clusters, `unicode-segmentation`, MIT/Apache), so no renderer draws a caret inside a combining sequence or an emoji. There is no selection in this stage.
 - `value` holds no right-to-left character in this stage, since `manyui-raster` refuses right-to-left text: `EntryProblem::Direction` (`entry.direction`), and `check_entry_intent` refuses an `Insert` holding one, so a frame is never refused for a typed character (DesktopApp's review).
 - `error`, when present, is not empty and is bounded like `label`. The renderer shows it with the field and gives it as the field's description, so the person hears it on the field and not only somewhere else on the screen. A form's other messages stay ordinary `Warning` widgets.
-- Errors: `DocumentError::InvalidEntry { widget, problem: EntryProblem }`, with `Label`, `Value` (a control character), `Direction`, `TooLong`, `Caret` (beyond the value or inside a cluster) and `Error`; `#[non_exhaustive]`.
+- Errors: `DocumentError::InvalidEntry { widget, problem: EntryProblem }`, with `Label`, `Value` (a control character), `Direction`, `TooLong`, `MaxLength` (0 or more than `MAX_ENTRY_LENGTH`), `Caret` (beyond the value or inside a cluster) and `Error`; `#[non_exhaustive]`. `label` and `error` hold at most `MAX_ENTRY_TEXT_BYTES` (1024) and no control character.
 - Where it may appear: in the body or in the footer, as `SecretEntry` may (Installer's question pattern keeps the input line in the footer, next to the hints and OK, so that it never scrolls away from its prompt; the footer is always shown whole, and one line fits). A footer holds at most one entry, `TextEntry` or `SecretEntry` (`DocumentError::EntriesInFooter`). A document holding one is never a `PrivateView` (`EntryInPrivateView`). It is never a choice.
 - `Document::has_entry()`.
 
@@ -71,6 +71,8 @@ enum TextEdit {
 - for an `Insert`, that the text is not empty, is at most 1024 bytes, and has no control character. A renderer removes control characters before it sends, and turns a pasted line break into a space;
 - for `Caret(To(n))`, that `n` is at most the value's count and on a cluster boundary.
 - for an `Insert`, that it holds no right-to-left character (`IntentError::Direction`).
+
+The errors are `StaleScreen`, `UnknownWidget`, `Disabled`, `InvalidText`, `Direction`, `InvalidCaret`, and `StaleRevision` for `Caret(To(n))` only. `TextEdit::apply(value, caret, max_length)` applies an edit by grapheme cluster, as a host may, cutting an insert between clusters to fit and saying so (`clipped`).
 
 It does not check that the result fits `max_length`. The host clips or refuses, and words why in `error`.
 
@@ -129,7 +131,7 @@ It does not check that the result fits `max_length`. The host clips or refuses, 
 
 `manyui-document/1` gains the widget type `text_entry`, with its fields in this order: `type`, `id`, `label`, `value`, `caret`, `max_length`, `enabled`, and `error` only when present.
 
-The codes are `entries-in-footer`, `entry.label`, `entry.value`, `entry.too-long`, `entry.caret`, `entry.error` and `entry.invalid`.
+The codes are `entries-in-footer`, `entry.label`, `entry.value`, `entry.direction`, `entry.too-long`, `entry.max-length`, `entry.caret`, `entry.error` and `entry.invalid`.
 
 `manyui-intent/1` gains the event `entry`:
 ```json
