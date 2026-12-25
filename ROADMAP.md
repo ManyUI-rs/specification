@@ -74,6 +74,16 @@ On 2026-12-24 the owner asked that ManyUI-rs documents can carry the widgets of 
 
 On 2026-12-25 the owner asked for more input fields, Rust first (MUI-048, [text entry](architecture/text-entry.md)): a public one-line `TextEntry` whose value the host owns, edited through relative intents, with forms as screens of entries and OK. Order: specification (Installer, KmsConsole, DesktopApp, ClusterConsole), core and JSON with TUI edits, raster, desktop with IME, web, then Installer's host name and the example application.
 
+## MailClient: desktop adopter
+
+On 2026-12-25 MailClient, a desktop mail client in Rust on Qt Quick today, asked to move to ManyUI-rs with thirteen needs. The owner decided the same day ([desktop adopter](architecture/desktop-adopter.md)):
+- accepted as drafts: an image widget whose pixels the host decodes (MUI-058), a multiline plain text area (MUI-059), macOS and Windows (MUI-060), item commands and host shortcuts (MUI-061), loading, empty and error states (MUI-062), system font fallback on the desktop (MUI-063), GPU presentation for speed only (MUI-064), and multiple windows with file drop (MUI-065);
+- under study, with no number yet: rich text and a rich clipboard, a host-painted area for HTML mail, richer theme tokens, short animations;
+- refused: free layout and colours in documents, an app-drawn title bar, variable row heights;
+- not now: crates.io; already covered: full Unicode (MUI-057 stage 4) and long lists (collection windows).
+
+Proposed order, after review by Installer, DesktopApp, KmsConsole and ClusterConsole, with MUI-057 stage 4 in parallel: MUI-059 and MUI-058, then MUI-061 and MUI-062, then MUI-060 once macOS and Windows test machines exist, then MUI-063, MUI-064 (measured first) and MUI-065.
+
 ## Browser adapters
 
 On 2026-12-12 the owner asked for `web` and `webterminal`, with the ClusterConsole console's treemaps as the first use. `webterminal` is a console-style renderer local to the page. Proposed order, after the core types for `Tree`, `Table` and `Tiles`:
