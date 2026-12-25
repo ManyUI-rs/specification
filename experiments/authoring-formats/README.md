@@ -186,7 +186,7 @@ synthetic public data. It does not construct an Installer `Session`, decide
 whether the export actually represents one, validate complete visibility,
 perform rendering or authorize actions.
 
-Eight exports are provided under `examples/installer-0471832/`: two-disk
+Eight exports, not published in this repository (they come from the private installer), were provided under `examples/installer-0471832/`, so the tests that read them cannot run here: two-disk
 plans, choice and phrase confirmations, and progress in FR/EN. The Installer
 agent generated these from hand-built, schema-validated synthetic engine
 events passed to a real Session and `project_window` at installer
