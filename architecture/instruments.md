@@ -134,6 +134,19 @@ Roles are lowercase. The type is added to the JSON Schema. A document without an
 | `manyui-raster` (KMS, `manyui-desktop`) | Draws each stage-1 kind natively from its traits, as shapes like the progress bar. Ranges, limits and the value are drawn in the scheme's colours, never in a CSS colour from the traits. The value is always written as text too, so colour is never the only cue. Instruments scroll with the body like any widget. Each kind has a minimum box (section 5). An instrument that cannot be drawn, because of its kind or because the column is narrower than its minimum width, is shown as its text equivalent in a box. That fallback is per instrument, never a refused frame. The renderer reports each fallback, with the instrument's ID and kind and no text, so that the host can log it as it logs targets. |
 | `web` | Draws with the library's own front end, if the host gave it one (below). Otherwise, or on any failure, it shows the text equivalent. |
 
+**Accessibility on the desktop** (gui-desktop, DesktopApp, 2026-12-25). `manyui-raster` gives each instrument an accessibility node, `Role::Instrument`, named by `name`, with the value text as its value and `text` as its description. The texts it writes are public, so the platform layer formats nothing itself: `instrument_value_text`, `bargraph_texts` and `kpi_difference_text`. gui-desktop maps the node to AccessKit as follows:
+- `Meter` (an AT-SPI level bar), with its value, minimum and maximum when they are finite: gauge, meter, dial, tank, thermometer, fill slide, analog indicator, seven-segment and KPI tile;
+- `Image`: LED, stack light and bar graph, whose value is not one number;
+- `Group`: an instrument drawn as its text box (`Targets::instrument_fallbacks()`).
+
+accesskit_atspi_common 0.21.2 drops the value text, and a role description would turn the role into "extended". So the description carries everything a screen reader says:
+- the value text;
+- what the shape shows (an LED on or off, the stack light's tiers, each bar, the KPI's difference);
+- the range role, such as « dans la plage normale »;
+- the host's `text`.
+
+These words are gui-desktop's own access labels, in French and English, and never name a colour.
+
 **The web host for AFM modules.** `mount(element, { …, instruments })`, where `instruments = { module, css, contract }` are URLs the **host** serves on its own origin.
 - They are pinned by the host. The component checks that `contract.json` has `format` 1, its `version` equal to `manyui-core`'s `INSTRUMENT_CONTRACT_VERSION`, and the kind among its non-abstract widgets.
 - **Integrity.** `module`, `css` and `contract` are pinned by SHA-256 in a MANIFEST, as for MUI-036. They ship in the same `packages` directory as `manyui-web`, so a host vendors one thing. The CSS is loaded with `<link rel="stylesheet">` from the host's origin, never as injected `<style>` text.
