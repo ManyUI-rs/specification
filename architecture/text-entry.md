@@ -164,7 +164,7 @@ A form is a screen with several `TextEntry`s, perhaps other controls, and OK (MU
 ## 9. Questions for review
 
 1. Installer (answered 2026-12-25, folded in): accept relative edits on an earlier revision of the same screen, with the three rules of section 4 (key order, Enter and Escape held and revision-bound, only the host's own echo).
-2. Installer (answered 2026-12-25, folded in): allowed in the footer, at most one entry (`TextEntry` or `SecretEntry`) per footer.
+2. Installer (answered 2026-12-25, folded in): allowed in the footer, as the only entry of its footer (two secret entries without a text entry stay allowed).
 3. KmsConsole (answered 2026-12-25, folded in): the caret in the text colour, at least 3:1 against the fill, with the focus ring on the box; the pinned scroll rule; the footer grows by about three lines and the body pages; a full-width box, never under 12 body ems, else the text form; the limits are right for KMS, which has no input method.
 4. ClusterConsole: should the web use an element marked `contenteditable` with no content of its own and `beforeinput`, or an `<input>` reset after each event?
 5. DesktopApp (answered 2026-12-25, folded in): speech on focus and after each new document, never from the key; winit's IME events are enough with the rules of section 5; AccessKit needs a `TextRun` child for the caret; `Caret(To(n))` stays revision-bound; grapheme clusters; no right-to-left text yet.
