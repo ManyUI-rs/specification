@@ -7,6 +7,8 @@ SPDX-License-Identifier: MIT
 
 Status: draft. It records the owner's decisions of 2026-12-25 below. Not implemented. Reviews needed: Installer (`manyui-core`, `manyui-cli`, `manyui-tui`), DesktopApp (`manyui-desktop`, `manyui-raster`), KmsConsole (`manyui-raster` on KMS) and ClusterConsole (`web`). Requirements MUI-058 to MUI-065.
 
+Fold in MailClient's review (2026-12-25): its answers to questions 1, 2 and 4, its three blocking points (thumbnails in cells, bare-letter shortcuts, swipe gestures) and its smaller points are folded in below.
+
 Requirements use EARS. Priorities use MoSCoW: **M** must, **S** should, **C** could, **W** won't (this time).
 
 ## 1. Why
@@ -52,8 +54,9 @@ ManyUI-rs keeps its principles, and each answer below is checked against them:
 | 7. Rich theme tokens | Under study | §2.9.3 |
 | 7. Visual states | Semantic states accepted as a draft; hover and press stay the renderer's | MUI-062 |
 | 8. Menus, shortcuts in them | Accepted as a draft | MUI-061 |
-| 8. Multiple windows, file drop | Accepted as a draft; drag from the app to the file system is (W) | MUI-065 |
-| 8. Popups, tooltips, modals | Read as covered, to be confirmed (§4, question 1) | Menus are MUI-061; a modal is a screen, or a window (MUI-065); a tooltip only repeats text shown elsewhere (MUI-034) |
+| 8. Multiple windows, file drop | Accepted as a draft; drag from the app to the file system is (W), later, not refused | MUI-065 |
+| 8. Popups, tooltips, modals | Covered (MailClient's review) | Menus are MUI-061; a modal is a screen, or a window (MUI-065); a tooltip only repeats text shown elsewhere (MUI-034) |
+| 8. Drag within the app | Covered by a "Move to" command (MailClient's review) | MUI-061 |
 | 8. Client-side title bar | Refused | §2.10 |
 | 9. Animations | Under study | §2.9.4 |
 | 10. Rich clipboard | Under study, with rich text | §2.9.1. Plain multiline text: MUI-059 |
@@ -79,35 +82,48 @@ MailClient shows inline pictures, avatars and attachment previews. A mail's imag
 ```rust
 Widget::Image {
     id: String,
-    alt: String,         // required, the text equivalent, such as "Photo of the team at the stand"
-    pixels: ImagePixels, // decoded by the host
+    alt: String,                // required, the text equivalent, such as "Photo of the team at the stand"
+    width: u32,                 // in image pixels, known before the pixels arrive
+    height: u32,
+    scale: u8,                  // image pixels per logical pixel: 1, 2 or 3 (HiDPI art)
+    pixels: Option<Arc<[u8]>>,  // decoded by the host: straight-alpha RGBA8 in sRGB, row-major,
+                                // width × height × 4 bytes; absent until the renderer asks (IM-15)
 }
 
-struct ImagePixels {
-    width: u32,          // in image pixels, 1..=MAX_IMAGE_SIDE
-    height: u32,
-    scale: u8,           // image pixels per logical pixel: 1, 2 or 3 (HiDPI art)
-    rgba: Arc<[u8]>,     // straight-alpha RGBA8 in sRGB, row-major, width × height × 4 bytes
-}
+struct Thumbnail { width: u32, height: u32, scale: u8, pixels: Option<Arc<[u8]>> } // at most 128 × 128
+Document::with_thumbnail(widget, item, column, Thumbnail) // a cell of a tree or table, or a tile (column: None)
 ```
 
 **Model.**
 - **IM-01 (M).** The core shall refuse an image whose `alt` is empty (`ImageProblem::Alt`). The text equivalent is always the host's.
-- **IM-02 (M).** The core shall refuse an image whose `rgba` length is not `width × height × 4` (`ImageProblem::Length`), whose `width` or `height` is 0 or more than `MAX_IMAGE_SIDE` (4096) (`ImageProblem::Size`), or whose `scale` is not 1, 2 or 3 (`ImageProblem::Scale`).
-- **IM-03 (M).** `Document::new` shall refuse an image of more than `MAX_IMAGE_BYTES` (16 MiB of RGBA) and a document whose images hold more than 64 MiB in total or number more than 64 (`ImageProblem::TooLarge`). The values are proposed for review (§4, question 2).
+- **IM-02 (M).** The core shall refuse an image whose `width` or `height` is 0 or more than `MAX_IMAGE_SIDE` (16,384), whose pixel count `width × height` is more than `MAX_IMAGE_PIXELS` (16 Mpx, 16,777,216) (`ImageProblem::Size`), whose `pixels`, when present, are not `width × height × 4` bytes long (`ImageProblem::Length`), or whose `scale` is not 1, 2 or 3 (`ImageProblem::Scale`). A pixel count rather than a side limit lets a long, narrow image through (MailClient's review).
+- **IM-03 (M).** `Document::new` shall refuse an image of more than `MAX_IMAGE_BYTES` (16 MiB of RGBA) and a document whose pixels present, images and thumbnails together, hold more than 64 MiB, or whose images number more than 1024 (`ImageProblem::TooLarge`). Only the pixels present count: an image waiting for its pixels (IM-15) counts its alt only. The values are proposed for review (§4, question 2).
 - **IM-04 (M).** Cloning a document shall not copy pixels: they are shared (`Arc`). Equality shall compare the bytes, and may first compare the pointers.
 - **IM-05 (M).** The `Debug` of an image shall print its width, height, scale and byte length, never its bytes.
-- **IM-06 (M).** An image shall appear in the body only, never in the footer, never as a choice and never in a cell of a tree, table or tile (`DocumentError::ImageInFooter`). A document that holds one is never a `PrivateView` (`OnScreenError::ImageInPrivateView`). A recovery key's QR code is never an `Image`: it stays a slot (MUI-018).
-- **IM-07 (M).** An image shall never be an action by itself. A pointer press on it emits nothing. A host that wants a clickable picture puts a choice, a link or an item command (MUI-061) next to it, with its own label.
+- **IM-06 (M).** An `Image` widget shall appear in the body only, never in the footer and never as a choice (`DocumentError::ImageInFooter`). A document that holds an image or a thumbnail is never a `PrivateView` (`OnScreenError::ImageInPrivateView`). A recovery key's QR code is never an image: it stays a slot (MUI-018).
+- **IM-07 (M).** An image shall never be an action by itself. A pointer press on an `Image` emits nothing, and a press on a thumbnail is a press on its row or tile (MUI-029). A host that wants a clickable picture puts a choice, a link or an item command (MUI-061) next to it, with its own label.
+
+**Thumbnails in cells** (MailClient's review: the thread list needs an avatar in every row).
+- **IM-08 (M).** A host shall be able to attach a thumbnail to a cell of a held row of a `Tree` or `Table`, or to a tile, as a document mark by widget, item and column, so that no row struct gains a field (MUI-046). A thumbnail shall be at most 128 × 128 pixels (proposed) and follows IM-02, IM-04, IM-05 and IM-10. A mark naming an item not held, an unknown column or a widget of another kind is refused (`image.thumbnail`).
+- **IM-09 (M).** The cell's text is the thumbnail's alt: a cell holding a thumbnail shall have non-empty text. Text renderers shall show that text in the cell, unchanged. Graphical renderers shall draw the thumbnail in the cell, scaled to the row's height, give the text as its accessible name, and draw the text instead where the cell is too narrow. A thumbnail never makes a row taller: rows stay regular (§2.10).
+- **IM-09a (M).** A thumbnail in an untrusted column (MUI-046) is untrusted, and IM-30 applies to it.
+
+**Pixel windowing** (MailClient's review).
+- **IM-15 (M).** An image or a thumbnail may be in a document without its pixels. Its size and alt are known, so a renderer shall lay it out at its final size, and the layout does not jump when the pixels arrive.
+- **IM-16 (M).** When the box of an image or thumbnail without pixels comes within one viewport of the visible area, the renderer shall send an `ImageNeed { screen_id, revision, widget, item, column }` once per image and revision, through the gate. Like a collection's `need` (MUI-026), it activates nothing. The host answers with a revision holding the pixels, or with the image's error state (MUI-062).
+- **IM-17 (M).** While an image has no pixels, the renderer shall draw its box at its size with the alt, or with the image's loading state text where the host set one (MUI-062).
+- **IM-18 (S).** A host should drop, in a later revision, the pixels of images far from the viewport, to stay under IM-03. The renderer asks again when they come near.
+- **IM-19 (C).** Alternative, not adopted: a host splits a very tall image into vertical strips, consecutive `Image` widgets that carry one alt, marked as continuing the first, so that text renderers show the alt once.
 
 **Decoding.**
 - **IM-10 (M).** No renderer shall decode an image format (PNG, JPEG, GIF, WebP, SVG or any other). The host decodes, with the decoder of its choice under a permissive licence, and supplies pixels.
 - **IM-11 (S).** A host should check an image's declared dimensions against the limits of IM-02 and IM-03 before it decodes it, so that a decompression bomb fails before allocating.
 - **IM-12 (M).** `web` shall draw the same pixels on a canvas (`ImageData`, `putImageData` or `createImageBitmap` from raw RGBA), and shall never create an `<img>`, a `data:` URL or a blob URL from a document, so that the browser decodes nothing for it.
 - **IM-13 (W).** SVG images, this time.
+- **IM-14 (M).** For an animated GIF, WebP or PNG, the host shall supply the first frame only. Animation is under study (§2.9.4).
 
 **Drawing.**
-- **IM-20 (M).** Text renderers (`manyui-cli`, `manyui-tui`, `manyui-cells`, `webterminal`) shall show an image as one `Text` line built by the core, `image_text(alt, labels)`: `Labels::image` in brackets with the alt, `[image: Photo of the team at the stand]` with `Labels::english()`.
+- **IM-20 (M).** Text renderers (`manyui-cli`, `manyui-tui`, `manyui-cells`, `webterminal`) shall show an `Image` as one `Text` line built by the core, `image_text(alt, labels)`: `Labels::image` in brackets with the alt, `[image: Photo of the team at the stand]` with `Labels::english()`.
 - **IM-21 (M).** `manyui-raster` shall draw an image at its logical size (`width / scale` by `height / scale`, times the display scale), scaled down to fit the column while keeping its aspect ratio, and never scaled up beyond its logical size. Scaling shall be deterministic (an area-average filter in integer or non-fused float arithmetic), so that goldens are stable.
 - **IM-22 (M).** `manyui-raster` shall composite straight alpha over the surface colour, and shall never draw an image over another widget or over the footer.
 - **IM-23 (S).** A renderer should not rescale an image whose pixels and target size have not changed since the previous frame.
@@ -119,7 +135,7 @@ struct ImagePixels {
 - **IM-31 (M).** No renderer shall fetch an image, follow a URL or load a remote resource. Whether a mail's remote images are fetched is the host's decision (tracking pixels), and the host supplies pixels only for what it fetched.
 - **IM-32 (M).** An image's colours carry no meaning by themselves (MUI-030): what matters is said in `alt` or in the surrounding text, by the host.
 
-**JSON.** `manyui-document/1` gains the type `image`, with `type`, `id`, `alt`, `width`, `height`, `scale` and `rgba` (standard base64, padded) in this order. The limits apply to the decoded bytes. The codes are `image.alt`, `image.size`, `image.length`, `image.scale`, `image.too-large`, `image.invalid` and `image-in-footer`.
+**JSON.** `manyui-document/1` gains the type `image`, with `type`, `id`, `alt`, `width`, `height`, `scale`, then `rgba` (standard base64, padded) only when the pixels are present. Thumbnails are a top-level `thumbnails` list of `{"widget", "item", "column", "width", "height", "scale", "rgba"}`, absent when empty. The limits apply to the decoded bytes. `manyui-intent/1` gains the event `image_need`. The codes are `image.alt`, `image.size`, `image.length`, `image.scale`, `image.too-large`, `image.thumbnail`, `image.invalid` and `image-in-footer`.
 
 ### 2.2 MUI-059: Text area
 
@@ -159,8 +175,8 @@ enum MarkKind { Spelling, Grammar, Other } // #[non_exhaustive]
 - **TA-21 (M).** When Up, Down, Page Up or Page Down is pressed, or Home or End (which go to the start and end of the visual line), the renderer shall compute the new offset from its own layout of the frame on screen and send `Caret(To(n))`, which stays revision-bound and held while edits are in flight. Primary+Home and Primary+End send the relative `Home` and `End` (start and end of the value).
 - **TA-22 (M).** While a text area has the focus, Enter shall insert a line break, and Tab and Shift+Tab shall move the focus out of it, so that the keyboard is never trapped (WCAG 2.1.2). Tab never inserts a character.
 - **TA-23 (S).** On the desktop and the web, Primary+Enter should be the screen's OK (MUI-052) while a text area has the focus. In the TUI, OK is reached by leaving the area with Tab (§4, question 5).
-- **TA-24 (S).** A selection, held by the host as an `anchor` beside the caret, should let Shift with a caret key extend it, an `Insert` replace it, and Backspace or Delete remove it. This changes `TextEdit`, shared with MUI-048, and needs Installer's review. Until then there is no selection, as in MUI-048.
-- **TA-25 (C).** Undo and redo could be intents (`TextEdit::Undo`, `Redo`) applied by the host, which keeps the history.
+- **TA-24 (M proposed by MailClient, pending Installer's review).** A selection, held by the host as an `anchor` beside the caret, should let Shift with a caret key extend it, an `Insert` replace it, and Backspace or Delete remove it. This changes `TextEdit`, shared with MUI-048, and needs Installer's review. Until then there is no selection, as in MUI-048. MailClient says that composing mail needs it in practice.
+- **TA-25 (M proposed by MailClient, pending Installer's review).** Undo and redo as intents (`TextEdit::Undo`, `Redo`), applied by the host, which keeps the history. Until Installer's review, this stays (C).
 
 **Clipboard.**
 - **TA-30 (M).** Primary+V shall paste the clipboard's plain text as inserts (TA-11, TA-13). Rich formats on the clipboard are ignored (rich clipboard: §2.9.1).
@@ -172,17 +188,20 @@ enum MarkKind { Spelling, Grammar, Other } // #[non_exhaustive]
 - **TA-42 (M).** `manyui-tui` shall underline a mark where the terminal can, and shall always write the kind and note of the mark under the caret on the area's status line, since the Linux VT shows underline as a colour.
 - **TA-43 (M).** Line mode shall list the marks after the value, one per line, as `{kind}{separator}{line}:{column} {note}`, with `Labels` words for the kinds.
 - **TA-44 (M).** `manyui-desktop` shall expose marks to assistive technology, with the spelling or grammar state on the text runs that hold them, where AccessKit has one (§4, question 6).
-- **TA-45 (C).** A mark could carry item commands (MUI-061), such as suggested corrections, applied by the host.
+- **TA-45 (C).** A mark could carry item commands (MUI-061), such as suggested corrections, applied by the host. MailClient's review keeps it.
 
 **Renderers.**
 - **TA-50 (M).** Text renderers shall draw `label`, then the value's lines, each indented under it, and the error as a `Warning`. Line mode cannot edit.
 - **TA-51 (M).** `manyui-tui` shall edit as MUI-048 does, with Enter as a line break (TA-22), wrapping at grapheme clusters, and the terminal's real cursor at the caret.
 - **TA-52 (M).** `manyui-raster` shall wrap lines at the box width (UAX #14 and grapheme clusters), scroll vertically to keep the caret visible with one line of margin, and keep the caret, focus ring and error rules of MUI-048 §5. It chooses the box's height from the space available, at least three lines.
 - **TA-53 (M).** `manyui-desktop` shall handle input methods as MUI-048's desktop stage does: composition at the caret, never in the document, only committed text sent.
-- **TA-54 (S).** `manyui-raster` should shape only the lines that changed since the previous frame.
+- **TA-54 (M).** `manyui-raster` shall lay out and shape again only the lines that changed since the previous frame.
+- **TA-56 (S).** The value should be shared (`Arc<str>`), so that a revision does not copy it, and the core should validate only the edited range of a value against the previous revision's, where it can.
 - **TA-55 (S).** Speech should follow MUI-048 §5, and Up and Down should speak the line reached.
 
 **JSON.** The type `text_area`, with `type`, `id`, `label`, `value`, `caret`, `max_length`, `max_lines`, `enabled`, then `error` and `marks` only when present. Marks are `{"start": 3, "end": 6, "kind": "spelling", "note": "Unknown word"}`. Edits use the `entry` event of `manyui-intent/1`.
+
+**Cost of an edit** (MailClient's review). MailClient's own target is a key drawn in the next frame, 4.17 ms at 240 Hz. It is recorded as MailClient's target, not as a requirement. TA-54 and TA-56 serve it. A local echo that would serve it further is an option under study, not adopted (§2.9.5).
 
 ### 2.3 MUI-060: `manyui-desktop` on macOS and Windows
 
@@ -232,9 +251,9 @@ struct CommandIntent { screen_id, revision, widget, item, command }
 
 **Shortcuts.**
 - **IA-10 (M).** A host shall be able to give a shortcut to an item command and to a choice marked as an action. Shortcuts are configured by the host: it reads the person's settings and writes them into the document. No renderer stores or changes a shortcut.
-- **IA-11 (M).** The core shall refuse a shortcut that the gate or text editing uses (`DocumentError::ReservedShortcut`, `shortcut.reserved`): Tab, Enter, Escape, Space, Backspace, the arrows, Page Up and Down, Home and End, with or without modifiers; Primary with C, V, X, A or Z; F10 with Shift, and the Menu key. A shortcut never overrides the gate's navigation keys (MUI-022).
+- **IA-11 (M).** The core shall refuse a shortcut that the gate or text editing uses (`DocumentError::ReservedShortcut`, `shortcut.reserved`): Tab, Enter, Escape, Space, Backspace, the arrows, Page Up and Down, Home and End, with or without modifiers; Primary with C, V, X, A or Z; F10 with Shift, and the Menu key; `s` and `S` on a screen holding a table, since they sort it (MUI-022); and the printable fallbacks a decoder offers for scrolling. A shortcut never overrides the gate's navigation keys (MUI-022).
 - **IA-12 (M).** The core shall refuse two commands or actions of one screen with the same shortcut (`shortcut.duplicate`).
-- **IA-13 (W).** A letter or digit shortcut without Primary or Alt, this time, since MUI-022 forbids printable characters as activation (§4, question 10). `Delete` and `Insert` alone are allowed.
+- **IA-13 (S).** A letter or digit shortcut without Primary or Alt (`r` for reply) should be allowed, under IA-14: it never acts while a text entry or text area has the focus, and never on a key the gate reserves (IA-11). MUI-022 forbids a decoder to treat printable characters as activation, so this needs an amendment of MUI-022 and Installer's review. Type-ahead in lists, if it comes, would conflict with it (§4, question 10). `Delete` and `Insert` alone are allowed (MailClient's review).
 - **IA-14 (M).** While a text entry or text area has the focus, only shortcuts with Primary or Alt shall act.
 - **IA-15 (M).** When a shortcut is pressed, the renderer shall give the intent for the focused item only once that focus has been drawn (MUI-029), through the gate, only on the presented frame. An auto-repeated shortcut and a key of an input method's composition shall be ignored (MUI-022). While edits are in flight, the shortcut is held as every other intent is (MUI-048).
 - **IA-16 (M).** If a renderer cannot receive a shortcut (a terminal that cannot report Ctrl+Shift, a key the platform keeps), then it shall not show its hint. Every command shall stay reachable without its shortcut, through the menu of IA-20 to IA-23.
@@ -246,15 +265,16 @@ struct CommandIntent { screen_id, revision, widget, item, command }
 - **IA-22 (M).** Line mode shall print the commands once under the widget, with their IDs, and shall accept a command on a numbered row with a syntax approved by Installer, as its line mapping is (§4, question 11).
 - **IA-23 (M).** A menu, whatever the renderer, shall be renderer state, never in the document and never in an intent until a command is chosen, as an input method's composition is.
 - **IA-24 (S).** A destructive command should be set apart in a menu (last, after a separator), never by colour alone.
+- **IA-25 (C).** A swipe on a row (trackpad or touch, left or right) could give a command the host has already declared for it, such as archive or delete, as a `CommandIntent` through the gate. The host says which command each direction gives. A swipe is a renderer gesture, never the only way to a command (MailClient's review).
 
 **JSON.** A top-level `item_commands` object by widget ID, with `{"id", "label", "enabled", "destructive", "shortcut"}` and the shortcut as `{"key": "r", "primary": true}`; a top-level `shortcuts` object by choice ID; both absent when empty. `manyui-intent/1` gains the event `command`.
 
-### 2.5 MUI-062: Widget states: loading, empty, error
+### 2.5 MUI-062: Widget states: loading, empty, error, offline
 
-A mailbox is being fetched, a folder is empty, a server refused. Each is a state of a widget with words, not a spinner or a colour.
+A mailbox is being fetched, a folder is empty, a server refused, the network is gone. Each is a state of a widget with words, not a spinner or a colour.
 
 ```rust
-enum WidgetState { Loading { text: String }, Empty { text: String }, Error { text: String } }
+enum WidgetState { Loading { text: String }, Empty { text: String }, Error { text: String }, Offline { text: String } }
 Document::with_state(widget, WidgetState) // a document mark, absent when none
 ```
 
@@ -266,6 +286,7 @@ Document::with_state(widget, WidgetState) // a document mark, absent when none
 - **WS-06 (M).** Graphical renderers shall give the state to assistive technology: busy for `Loading` where the platform has it (`aria-busy` on the web), the text as the widget's description, and an `Error` announced politely once when it appears or changes.
 - **WS-07 (M).** A retry shall be a choice or a command of the host, never automatic.
 - **WS-08 (M).** Hover, press and focus visuals shall stay the renderer's. A document never carries them, they carry no information, and hover emits nothing (MUI-029, MUI-034).
+- **WS-09 (S).** `Offline` should be a state distinct from `Error` (MailClient's review). The host's text alone would not suffice: an error is drawn as a warning and announced, while offline data is not a failure of the widget. Its rows stay usable, possibly stale, and the host may queue commands. Renderers draw `Offline` as a `Text`, not a `Warning`, give it as the widget's description, and announce it once when it appears. Like `Loading`, it may sit beside rows held.
 
 **JSON.** A top-level `states` object by widget ID: `{"inbox": {"state": "loading", "text": "Loading messages"}}`, absent when empty.
 
@@ -304,7 +325,7 @@ A message opens in its own window; a compose window lives beside the main one; f
 - **MW-01 (M).** The host shall own each window's lifecycle: it opens and closes windows, and gives each one a key of its choice. `manyui-desktop` never opens or closes a window by itself.
 - **MW-02 (M).** Each window shall show one document, with its own controller and its own gate. An intent from a window shall act only on that window's presented frame, and shall name its window.
 - **MW-03 (M).** Screen IDs shall be unique across the windows of a process, so that no intent can be taken for another window's screen (MUI-002).
-- **MW-04 (M).** When the platform asks to close a window, `manyui-desktop` shall report it to the host as an event and keep the window open. The host decides, for example after asking about an unsent draft.
+- **MW-04 (M).** When the platform asks to close a window, `manyui-desktop` shall report it to the host as an event and keep the window open. The host decides, for example after asking about an unsent draft: MailClient needs this for its drafts.
 - **MW-05 (M).** A window title is public text from the host, bounded like a label, drawn by the platform, and never a secret: it is shown in task switchers (MUI-018).
 - **MW-06 (C).** A window could name an owner window, so that the platform keeps it above. Refusing the owner's intents meanwhile is the host's.
 - **MW-07 (M).** On a desktop, a modal is a screen of the window, or a window the host opens. On every other renderer it is a screen. No renderer invents one.
@@ -317,7 +338,7 @@ A message opens in its own window; a compose window lives beside the main one; f
 - **MW-14 (S).** A host should be able to mark a widget as a drop target (a document mark by widget ID), so that the renderer draws its own feedback while files hover over that widget only.
 - **MW-15 (M).** Dropping shall never be the only way: a host shall offer another path to the same result (a command, a text entry for a path, the platform's file chooser), since text renderers have no drop.
 - **MW-16 (S).** `web` should report a drop as the browser's `File` objects to the host's callback, never reading them (§4, question 14).
-- **MW-17 (W).** Dragging from the app to the file system or to another application, this time.
+- **MW-17 (W, later).** Dragging from the app to the file system or to another application (`text/uri-list`), this time. It is explicitly not refused. Meanwhile a "Save as" command (MUI-061) covers it (MailClient's review).
 
 ### 2.9 Under study
 
@@ -390,7 +411,27 @@ The owner asked to reconsider these points instead of refusing them. None has a 
 - **A. Renderer-owned transitions only** (scrolling, menus, focus), with no document change.
 - **B. Semantic hints** per screen change (forward, back), which a renderer may animate.
 
-**Open questions.** A maximum duration (proposed 200 ms); whether a destructive confirmation may ever be animated (proposed: never).
+**Open questions.** A maximum duration (proposed 200 ms); whether a destructive confirmation may ever be animated (proposed: never); animated images, of which the host supplies only the first frame meanwhile (IM-14).
+
+#### 2.9.5 Local echo of acknowledged edits (option, not adopted)
+
+**Problem.** MailClient's target, a key drawn in the next frame (4.17 ms at 240 Hz), is tight for a round trip per key in a long text area.
+
+**Option.** The host answers an edit with "applied, revision N+1", and the renderer applies the same edit to its copy of the value itself, receiving the full value only when the host changed it otherwise (clipped, filtered, completed).
+
+**Constraints.** It relaxes MUI-048's rule that a renderer never echoes locally, and so needs Installer's review and the owner's decision. The host's value stays the only truth: any divergence, such as a refused or clipped edit, is answered with the full value, and the renderer drops its copy. `TextEdit::apply` is the one shared function both sides apply.
+
+**Open questions.** Whether TA-54 and TA-56 already meet the target in process, which should be measured first; how a renderer detects that its copy diverged.
+
+#### 2.9.6 Resizable panes
+
+**Problem.** A mail client shows a folder list, a message list and a message side by side, and people drag the splits.
+
+**Constraints.** Layout is the renderer's, so the renderer owns the split. The host must still be able to save and restore the chosen width: the renderer reports it as a view preference, by an event that is never an intent, and the host gives it back in the document as a preference the renderer may follow. The text renderers ignore it.
+
+**Open question.** Whether a view preference in the document stays within "no layout in documents" (§2.10) when the renderer is free to ignore it (MailClient's review).
+
+**Out of this draft.** A calendar grid, in which an event is moved or resized with the mouse, is noted for later (MailClient's review).
 
 ### 2.10 Refused
 
@@ -422,27 +463,27 @@ Proposed order, each stage on a branch, with Installer's review for anything in 
 
 | | core, JSON | `manyui-cli` | `manyui-tui`, `webterminal` | `manyui-raster` (KMS) | `manyui-desktop` | `web` |
 |---|---|---|---|---|---|---|
-| MUI-058 Image | widget, limits, untrusted mark | `[image: alt]` | `[image: alt]` | scaled drawing, fallback box | AccessKit image | canvas from RGBA |
+| MUI-058 Image | widget, thumbnails, limits, pixel windowing, untrusted mark | `[image: alt]`; a thumbnail's cell text | `[image: alt]`; a thumbnail's cell text | scaled drawing, thumbnails, fallback box, `ImageNeed` | AccessKit image | canvas from RGBA |
 | MUI-059 Text area | widget, LF rule, marks, inserts | value lines, marks listed | editing, status line for marks | wrapping, scrolling, underlines | IME, text runs, marks | editing (ClusterConsole's MUI-048 choice) |
 | MUI-060 macOS, Windows | none | none | none | none (goldens shared) | platforms, keys, scale | none |
 | MUI-061 Commands | marks, shortcuts, intent, check | command line syntax | command overlay | menu overlay | menu, shortcuts | menu, shortcuts |
-| MUI-062 States | marks, checks | text or warning line | text or warning line | text in area | busy, description | `aria-busy`, text |
+| MUI-062 States | marks, checks, offline | text or warning line | text or warning line | text in area | busy, description | `aria-busy`, text |
 | MUI-063 System fonts | none | none | none | font provider interface; never on KMS | `fontdb` provider | none (the browser's) |
 | MUI-064 GPU | none | none | none | none | optional `wgpu` present | none |
 | MUI-065 Windows, drop | unique screen IDs across windows | none | none | none | windows, close request, drops | `File` drop (S) |
 
 ## 4. Questions for review
 
-1. **The owner:** are popups, tooltips and modals covered as read in §2 (menus by MUI-061, a modal as a screen or a window, tooltips only repeating visible text)? Is dragging items within the app (a message onto a folder) needed, or does a "Move to" command (MUI-061) suffice?
-2. **Installer, DesktopApp:** image limits: 4096 px a side, 16 MiB an image, 64 MiB and 64 images a document. **ClusterConsole:** pixels inline as base64 in `manyui-document/1`, or beside the document through a binary call of the component?
-3. **Installer:** may images and text areas, which can make a document of tens of MiB, stay in `Document`, which is `Clone` and compared, with `Arc` sharing (IM-04)?
-4. **Installer, DesktopApp:** text area limits (262,144 scalar values, 1 MiB, 65,536 lines) with one revision per edit (MUI-048): is re-sending a 1 MiB value per key acceptable in process, or should a long value be windowed like a collection?
+1. **The owner:** are popups, tooltips and modals covered as read in §2 (menus by MUI-061, a modal as a screen or a window, tooltips only repeating visible text)? Is dragging items within the app (a message onto a folder) needed, or does a "Move to" command (MUI-061) suffice? *Answered by MailClient's review: covered; "Move to" replaces dragging within the app; drag out stays (W) later (MW-17); resizable panes and a calendar grid are noted in §2.9.6.*
+2. **Installer, DesktopApp:** image limits: 16 Mpx an image with each side at most 16,384 (MailClient's review, replacing 4096 px a side), 16 MiB an image, 64 MiB of pixels present and 1024 images a document, with pixel windowing (IM-15 to IM-18). **ClusterConsole:** pixels inline as base64 in `manyui-document/1`, or beside the document through a binary call of the component?
+3. **Installer:** may images and text areas, which can make a document of tens of MiB, stay in `Document`, which is `Clone` and compared, with `Arc` sharing (IM-04)? Partly answered by pixel windowing: only the pixels present count (IM-03).
+4. **Installer, DesktopApp:** text area limits (262,144 scalar values, 1 MiB, 65,536 lines) with one revision per edit (MUI-048): is re-sending a 1 MiB value per key acceptable in process, or should a long value be windowed like a collection? *MailClient's review: TA-54 becomes (M), TA-56 (S) is added, and a local echo is an option under study (§2.9.5).*
 5. **Installer, KmsConsole:** in the TUI, OK from a text area only by leaving it with Tab, since terminals cannot report Primary+Enter?
 6. **DesktopApp:** does AccessKit carry a spelling or grammar state per text run, or only per node (`invalid`)? If only per node, split the text runs at mark boundaries?
 7. **DesktopApp, KmsConsole:** fractional scale factors in `manyui-raster`, or the next integer scale scaled down by the platform?
 8. **The owner:** acknowledge Xcode and the Windows SDK as build tools outside MUI-054, as Bun was. Which machines run the macOS and Windows tests?
 9. **Installer:** `ItemCommand` and `CommandIntent`, to avoid the existing `ItemAction`?
-10. **Installer:** which key opens the command overlay in the TUI, and may a printable fallback open it, given MUI-022? Are bare letter shortcuts (`r` for reply, common in mail clients) refused for good, or to be reconsidered with a rule that they never act while an entry has the focus?
+10. **Installer:** which key opens the command overlay in the TUI, and may a printable fallback open it, given MUI-022? Bare-letter shortcuts are now (S) under IA-14 (MailClient's review): do you accept the MUI-022 amendment they need, with `s` and `S` reserved on table screens and the printable scroll fallbacks reserved? Should type-ahead in lists, if it ever comes, take precedence over them?
 11. **Installer:** the line-mode syntax for a command on a numbered row.
 12. **Installer, DesktopApp:** system fallback off by default where missing glyphs are refused (FF-06)?
 13. **DesktopApp:** where `wgpu`'s present returns no result, is "present returned" the right point for `presented`, as `Ok` from `softbuffer` is today?
