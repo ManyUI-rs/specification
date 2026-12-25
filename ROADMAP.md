@@ -72,6 +72,8 @@ On 2026-12-24 the owner asked for Sketcher, a ManyUI-rs application to test and 
 
 On 2026-12-24 the owner asked that ManyUI-rs documents can carry the widgets of anywidget-instruments (BSD-3-Clause), starting with the industrial library. He chose a hybrid integration and display first (MUI-056, [instruments](architecture/instruments.md)): one `Widget::Instrument` validated by the library's trait contract; the library's own front end in `web`; native drawings of a subset in `manyui-raster`; the text equivalent in text renderers. Order: specification (Installer, KmsConsole, ClusterConsole), core and JSON (Installer review), raster drawings with goldens, the web AFM host, then a first consumer. Controls that send a value come after, as their own reviewed step.
 
+On 2026-12-25 the owner asked for more input fields, Rust first (MUI-048, [text entry](architecture/text-entry.md)): a public one-line `TextEntry` whose value the host owns, edited through relative intents, with forms as screens of entries and OK. Order: specification (Installer, KmsConsole, DesktopApp, ClusterConsole), core and JSON with TUI edits, raster, desktop with IME, web, then Installer's host name and the example application.
+
 ## Browser adapters
 
 On 2026-12-12 the owner asked for `web` and `webterminal`, with the ClusterConsole console's treemaps as the first use. `webterminal` is a console-style renderer local to the page. Proposed order, after the core types for `Tree`, `Table` and `Tiles`:
