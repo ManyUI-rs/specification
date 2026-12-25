@@ -147,7 +147,7 @@ Roles are lowercase. The type is added to the JSON Schema. A document without an
 
 So, for every instrument:
 - **The name** holds what the drawing shows, in the screen's language: `name`, then the value text as drawn, then what the shape shows (an LED's state, the stack light's tiers, each bar, the KPI's difference to its target), then the range role the value is drawn in, such as « dans la plage normale ». Example: « Pression d'entrée, 4,2 bar, dans la plage normale ».
-- **The description** is the host's `text`, and it is dropped when it only repeats the value text.
+- **The description** is the host's `text`, dropped only when it is exactly the value text: « 4,2 bar, normale » is kept, since it adds « normale ».
 - **No numeric value and no bounds**, for any kind, the unbounded ones (seven-segment, KPI tile) included: no AT-SPI Value interface. The value is in the name, as drawn.
 - **The text box** is named with its text and has no description.
 - The roles are unchanged.
