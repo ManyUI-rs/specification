@@ -5,7 +5,7 @@ SPDX-License-Identifier: MIT
 
 # Document templates in TOML (MUI-066)
 
-Status: **draft** (the owner, 2026-12-25: "ok pour l'idée de toml"), not implemented. Installer, ClusterConsole and DesktopApp approved the idea and the crate boundary on 2026-12-25; their findings and the web adopter's review are folded in. Reviewers: Installer (the trust path, and the boundary with `manyui-core`), ClusterConsole and AgentConsole (console engines), DesktopApp (desktop hosts), and a web adopter (a notes application).
+Status: **draft** (the owner, 2026-12-25: "ok pour l'idée de toml"), not implemented. Reviewed on 2026-12-25 by Installer, ClusterConsole and DesktopApp, each OK once their findings were folded in, and by a web adopter. AgentConsole has not reviewed it. Reviewers: Installer (the trust path, and the boundary with `manyui-core`), ClusterConsole and AgentConsole (console engines), DesktopApp (desktop hosts), and a web adopter (a notes application).
 
 ## 1. Why
 
