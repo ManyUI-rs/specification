@@ -7,7 +7,7 @@ Status: approved draft, not implemented (reviewed by KmsConsole, Installer and C
 
 ## 1. What anywidget-instruments is
 
-The library is under BSD-3-Clause. The versions read for this draft are core `931f7a9` and industrial `aea871f`.
+The library is under BSD-3-Clause. The versions read for this draft are core `931f7a9` and industrial `aea871f`. Stage 2 pins industrial `aea871f` and the core commit it pins, `516d396`, contract version `0.1.0.dev0`.
 
 - A family of widgets in the anywidget front-end module format (AFM): a browser ES module that exports `initialize` and `render({ model, el })` and draws in SVG and HTML.
 - The industrial library has 52 concrete kinds: gauges, meters, tanks, thermometers, LEDs, stack lights, switches, charts, alarm lists, SCADA objects and more.
@@ -55,7 +55,7 @@ struct Range { from: f64, to: f64, role: RangeRole } // Normal, Warning, Alarm
 - Graphical renderers use `name` as the accessible name, `text` as the description, and both as the fallback when an instrument cannot be drawn.
 - The host writes both, because units, number formats and alarm wording are the product's.
 
-**Value text.** `display` is the value as the host writes it, with its own number format, unit and locale, for example « 1,2 m » with a decimal comma. When present it is not empty, and it is bounded like `text`. Graphical renderers write it as the value text. A non-finite `value` requires `display` (`instrument.display`), so no renderer has to word it. Without `display`, a finite value is written with `%.Nf`, where N is the number of digits of the contract's `step`, with a full stop as the decimal mark. Renderers never interpret the contract's printf-like `format`; the web module still does, from the trait (KmsConsole's review: a format subset in the raster would duplicate the host and get locales wrong).
+**Value text.** `display` is the value as the host writes it, with its own number format, unit and locale, for example « 1,2 m » with a decimal comma. When present it is not empty, and it is bounded like `text`. Graphical renderers write it as the value text. A non-finite `value`, or a `value` array holding one (a bar graph's bars), requires `display` (`instrument.display`), so no renderer has to word it. Without `display`, a finite value is written with `%.Nf`, where N is the number of digits of the contract's `step`, with a full stop as the decimal mark. Renderers never interpret the contract's printf-like `format`; the web module still does, from the trait (KmsConsole's review: a format subset in the raster would duplicate the host and get locales wrong).
 
 **Ranges.** The contract's `ranges` trait carries CSS colours, so a document may not carry it. The host gives `ranges` with a role instead:
 - `Normal` is drawn in the accent;
@@ -69,6 +69,7 @@ Every range is also marked by tick shape or hatching, so colour is never the onl
 **Traits.** Each trait is validated against a pinned copy of the contract's specs for the instrument's kind:
 - The specs are a **generated Rust table** in `manyui-core`: for each trait, its type, bounds, enumerated values, maximum array size and writer. The table is generated from the contract by a script kept with it, not read by a schema engine at run time. `manyui-core` takes no JSON or schema dependency (Installer's review).
 - If the table is heavy, it sits behind a default-on `instruments` feature. Without that feature, an instrument is refused like an unknown kind. Installer turns the feature off.
+- Stage 2: the table is small (12 kinds, 260 traits, static data), so there is no feature. The generator is `tools/instruments/generate.py` (Python standard library only), and `--check` compares the table with the tree.
 - Each value must match its spec. A trait may appear only once.
 - These traits are refused:
   - an unknown trait;
@@ -92,7 +93,7 @@ Every range is also marked by tick shape or hatching, so colour is never the onl
 |---|---|
 | Traits per instrument | 64 |
 | Bytes of each string (a trait's text, `name`, `text`, `display`) | 1024 |
-| Items of an array | the contract's `maxItems`, and never more than 4096 (a sparkline holds at most 4096 values) |
+| Items of an array | the contract's `maxItems`, and never more than 4096 (a tank's markers, a bar graph's bars) |
 | Ranges per instrument | 16, each with finite `from` ≤ `to` |
 | Per document, all instruments together | 65,536 numbers (trait numbers, non-finite values, and each range's `from` and `to`) and 262,144 bytes of trait strings |
 
@@ -175,8 +176,9 @@ Indicators that `manyui-raster` can draw with the shapes it already has. These a
 | `bargraph`, `fillslide` | A horizontal fill with limit marks, and the value as text | 200 × 40 |
 | `led`, `stacklight` | Filled circles or tiers. Their on and off states are told apart by shape and text as well as colour | one 24 px row per LED or tier |
 | `sevensegment`, `analogindicator` | The value (`display`) as large digits, at a size fixed per scale (56 px at scale 1), which the goldens pin | 160 × 72 |
-| `sparkline` | A polyline without axes. The values are first reduced to one minimum and one maximum per pixel column, so a long series costs no more than its width, and the drawing does not depend on stroking order | 200 × 40 |
-| `kpitile` | Value, target and difference as text, with an optional sparkline | 200 × 80 |
+| `kpitile` | Value, target and difference as text. The raster draws no sparkline: its history is the front end's (see below) | 200 × 80 |
+
+`sparkline` is not a stage-1 kind (decided in stage 2, 2026-12-25). Its contract gives one `value`, and the front end accumulates the history from successive values. A document is stateless, so the raster and the text renderers could not draw the same series, and a host that sent the whole series would need a trait the contract does not have. It returns with the charts, from a host-written series. For the same reason the raster draws no sparkline in a `kpitile`, whatever `show_sparkline` says.
 
 These sizes scale with the display's text scale. At 1024 × 768 the column is about 830 × 560 px, so one or two gauges fit beside their text, and more scroll (KmsConsole's review).
 
@@ -209,3 +211,4 @@ anywidget-instruments is BSD-3-Clause, a permissive licence that MUI-054 allows.
 2. **Isolation on the web:** as in section 3 (the owner, 2026-12-24). The page realm is used for the bundle the host pins and serves, display-only; a sandboxed iframe is used for any other module; the `isolation` option is reserved from stage 1.
 3. **Number formats:** the host gives `display`, and renderers never interpret `format` (KmsConsole).
 4. **Ranges:** by role, never by colour; no green tone is added (KmsConsole).
+5. **No `sparkline` in stage 1**, and no `instruments` feature (stage 2, 2026-12-25; section 5 and section 2). To be confirmed by Installer's review of stage 2.
