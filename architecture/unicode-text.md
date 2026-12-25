@@ -20,8 +20,8 @@ So an Arabic or Hebrew vault, a mixed-direction file name, or a name in CJK or w
 
 ## 2. Model (`manyui-core`, `manyui-json`)
 
-- **UT-01 (M).** The core shall accept, in every public text field, every Unicode scalar value of every script: left-to-right and right-to-left letters, Arabic and European numbers, combining marks, wide and emoji characters, and the bidirectional formatting characters (U+061C, U+200E, U+200F, U+202A to U+202E, U+2066 to U+2069).
-- **UT-02 (M).** The core shall accept the C0 and C1 controls and U+2028 and U+2029 in public text. Every renderer shall draw them as the visible escape of `escape_untrusted` (such as `<U+0007>`), and shall never pass them on raw to a terminal, a DOM text node or a shaper.
+- **UT-01 (M).** The core shall accept, in every public text field (never in on-screen content, UT-15), every Unicode scalar value of every script: left-to-right and right-to-left letters, Arabic and European numbers, combining marks, wide and emoji characters, and the bidirectional formatting characters (U+061C, U+200E, U+200F, U+202A to U+202E, U+2066 to U+2069).
+- **UT-02 (M).** The core shall accept the C0 and C1 controls and U+2028 and U+2029 in public text (never in on-screen content, UT-15). Every renderer shall draw them as the visible escape of `escape_untrusted` (such as `<U+0007>`), and shall never pass them on raw to a terminal, a DOM text node or a shaper.
 - **UT-03 (M).** Where a document sets `dir` (`ltr` or `rtl`), the core shall carry it as the screen's base direction. When it is absent, it shall be `ltr`. A document without `dir` shall encode byte-identically.
 - **UT-04 (S).** Where a document sets `lang` (a BCP 47 tag), the core shall carry it for shaping, hyphenation and speech. When it is absent, renderers shall use their own default.
 - **UT-05 (M).** The direction of each text field shall be found by the first-strong rule of UAX #9 (P2, P3), within the field. When the field has no strong character, it shall take the screen's base direction.
@@ -32,8 +32,10 @@ So an Arabic or Hebrew vault, a mixed-direction file name, or a name in CJK or w
 - **UT-10 (M).** Every renderer shall draw each text field as a bidirectional isolate: as if it were wrapped in FSI and PDI (UAX #9 X5c). No character of one field shall reorder another field, a label, a separator, a mark or the renderer's own text.
 - **UT-11 (M).** When a field holds unbalanced embeddings, overrides or isolates, the renderer shall close them at the end of the field, as UAX #9 does at the end of an isolate.
 - **UT-12 (M).** Untrusted text (MUI-043) shall keep its visible escape of every bidirectional formatting character and control, so that a reviewer sees them.
-- **UT-13 (S).** Where a text names the object of a destructive or irreversible confirmation (MUI-007, MUI-031), the renderer shall show the bidirectional formatting characters it holds visibly as well, so that an override cannot disguise the object's name, such as a file named `txt.exe` shown as `exe.txt`.
-- **UT-14 (M).** If a renderer cannot draw a character, then it shall draw a visible replacement (U+FFFD, or the console profile's transliteration, MUI-023). It shall never silently drop the character, and shall never refuse the whole frame for it.
+- **UT-13 (M).** A host shall be able to mark a widget, or a column of a tree or table, as **literal**: a document-level mark by widget ID (and column), like untrusted columns (MUI-046). It is omitted from `manyui-document/1` when absent. Where a text is marked literal, every renderer (cli, tui, web, raster) shall show the bidirectional formatting characters and controls it holds visibly, in the notation of `escape_untrusted`, and shall not apply them. Hosts mark the text that names the object of a destructive or irreversible confirmation (MUI-007, MUI-031), such as a disk's model and serial supplied by the device, so that an override cannot disguise it: within an isolate, an RLO would still reorder the rest of its own field (Installer's review). A renderer never guesses which text is literal.
+- **UT-14 (M).** If a renderer cannot draw a character, then by default it shall draw a visible replacement (U+FFFD, or the console profile's transliteration, MUI-023), and shall never silently drop the character.
+- **UT-14a (M).** Where the host sets the option to refuse instead (`MissingGlyphs::Refuse` in `manyui-raster`, and the same option in `manyui-tui` and `manyui-cli`), the renderer shall refuse the frame, as MUI-053 allows today. On a destructive confirmation, U+FFFD could make two different names look alike, so Installer refuses there and falls back to its text interface.
+- **UT-15 (M).** On-screen content (`OnScreen`, `PrivateView`, `render_private_view`, `write_private_view`) shall keep refusing controls and bidirectional formatting characters, as today: MUI-057 applies to public text only. The recovery-key path is ASCII by construction, and anything else there is a bug that must fail closed.
 
 ## 4. Layout
 
@@ -44,7 +46,7 @@ So an Arabic or Hebrew vault, a mixed-direction file name, or a name in CJK or w
 
 - **UT-30 `web` (M).** Each text element shall carry `dir="auto"`, or the field's direction, and be isolated (`<bdi>` or `unicode-bidi: isolate`). The root shall carry the document's `dir` and `lang`. The `text.control` refusal is replaced by UT-02 and UT-10.
 - **UT-31 `manyui-tui`, `manyui-cli` (M).** They shall reorder each drawn line to visual order with UAX #9 (the `unicode-bidi` crate, MIT or Apache-2.0), because most terminals display in logical order. **(S)** A host option shall leave the ordering to a terminal that applies bidi itself.
-- **UT-32 console profile (S).** On the Linux VT, where console fonts hold no Arabic or Hebrew glyphs, the profile shall show each run it cannot draw as one visible placeholder naming its script and length, such as `[Arabic, 12]`, and never as nothing.
+- **UT-32 console profile (S).** On the Linux VT, where console fonts hold no Arabic or Hebrew glyphs, the profile shall show each run it cannot draw as one visible placeholder naming its script and length, such as `[Arabic, 12]`, and never as nothing. The length counts grapheme clusters, the characters a reader sees. Hosts keep two such texts distinguishable by text the console can draw, such as a path, a size and a serial.
 - **UT-33 `manyui-raster` (M).** It shall shape text by script, with joining, ligatures, marks and right to left, using a permissive shaper (`rustybuzz` or `swash`). It shall fall back across embedded Noto fonts (Arabic, Hebrew; OFL-1.1, allowed by MUI-054). **(C)** CJK and colour emoji fonts, as an optional feature because of their size.
 - **UT-34 `manyui-desktop` (M).** The accessibility tree shall carry each text's direction and language, and right-to-left text runs, through AccessKit.
 - **UT-35 text entry (S).** Left and Right shall move the caret visually within a right-to-left run, as platform text fields do. Home and End shall go to the logical start and end.
@@ -57,7 +59,7 @@ So an Arabic or Hebrew vault, a mixed-direction file name, or a name in CJK or w
 4. **Raster, KMS and desktop** (UT-33, UT-34): shaping and fallback fonts.
 5. **Mirroring and visual caret movement** (UT-20, UT-35).
 
-A document whose text is left to right and that holds no control encodes and draws as it does today, byte-identically in `manyui-cli` and `manyui-tui`.
+A document whose text is left to right and that holds no control encodes and draws as it does today, byte-identically in `manyui-cli` and `manyui-tui`, and `console_safe` keeps its behaviour for such text. The literal mark (UT-13) and the option to refuse (UT-14a) come with stage 1 and with each renderer's stage.
 
 ## 7. Won't (this time)
 
