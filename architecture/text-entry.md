@@ -1,6 +1,8 @@
-# Text entry and forms (MUI-048, draft)
+# Text entry and forms (MUI-048)
 
-Status: draft, not implemented. DesktopApp reviewed the desktop, speech and model points, Installer answered its two questions, and KmsConsole reviewed the raster and KMS points, on 2026-12-25; all are folded in below. ClusterConsole's web question is open. the owner asked on 2026-12-25 for more input fields, Rust first. The KMS graphical renderer's plan reserved MUI-048 for "a public text-entry widget" (kms-graphical-renderer §6.3), for fields such as a host name. Reviewers: Installer (`manyui-core`, `manyui-cli`, `manyui-tui`), KmsConsole (`manyui-raster` on KMS), DesktopApp (desktop, speech) and ClusterConsole (`web`).
+Status: implemented in `manyui-rs` for core, JSON and the TUI (stages 1 and 2) and in `manyui-raster`; the desktop and `web` stages are not implemented. Since MUI-057 ([Unicode text](unicode-text.md), UT-02 and UT-06), a value accepts right-to-left text and every character but a line break (LF, VT, FF, CR, NEL, U+2028, U+2029: `entry.value`), and controls are drawn escaped; `entry.direction` is no longer given for right-to-left text. The rules below that refuse right-to-left characters or controls in a value are replaced by those. An insert still holds no control or separator, and bidirectional formatting characters may be typed.
+
+Earlier status: draft. DesktopApp reviewed the desktop, speech and model points, Installer answered its two questions, and KmsConsole reviewed the raster and KMS points, on 2026-12-25; all are folded in below. ClusterConsole's web question is open. the owner asked on 2026-12-25 for more input fields, Rust first. The KMS graphical renderer's plan reserved MUI-048 for "a public text-entry widget" (kms-graphical-renderer §6.3), for fields such as a host name. Reviewers: Installer (`manyui-core`, `manyui-cli`, `manyui-tui`), KmsConsole (`manyui-raster` on KMS), DesktopApp (desktop, speech) and ClusterConsole (`web`).
 
 ## 1. Why
 
