@@ -11,6 +11,8 @@ Fold in MailClient's review (2026-12-25): its answers to questions 1, 2 and 4, i
 
 Fold in DesktopApp's review (2026-12-25), checked against `winit` 0.30.13, `accesskit` 0.25.2, `accesskit_atspi_common` 0.21.2 and `manyui-raster` 7d31370: its answers to questions 3, 4, 6, 7, 12, 13 and 14, the measurement of MUI-064, five defects (IM-03, GP-02, IM-22, MW-05, TA-22) and the order of work.
 
+Fold in Installer's review (2026-12-25): its answers to questions 2 to 5 and 9 to 12, selection and undo as must for text areas, the conditions of the MUI-022 amendment for bare-letter shortcuts, and its conditions should the owner ever adopt a local echo (§2.9.5).
+
 Requirements use EARS. Priorities use MoSCoW: **M** must, **S** should, **C** could, **W** won't (this time).
 
 ## 1. Why
@@ -76,6 +78,7 @@ ManyUI-rs keeps its principles, and each answer below is checked against them:
 - **CR-04 (M).** No new widget shall be placed in a `PrivateView`, and no on-screen content shall ever be carried by one.
 - **CR-05 (M).** Every new limit shall be counted by `Document::new`, so that the Rust API and JSON agree, and shall have a stable JSON error code.
 - **CR-06 (M).** Every new dependency shall pass `cargo deny check licenses` (MUI-054), on every target it is built for.
+- **CR-07 (M).** A document that holds no image and no text area shall not grow in size or cost. The new document marks (thumbnails, commands, shortcuts, states, drop targets) are empty `Vec`s when unused, and are invisible in equality and `Debug` (Installer's review).
 
 ### 2.1 MUI-058: Image widget
 
@@ -169,16 +172,16 @@ enum MarkKind { Spelling, Grammar, Other } // #[non_exhaustive]
 **Line breaks.**
 - **TA-10 (M).** LF (U+000A) is the only line break of a value. The core shall refuse a value holding CR, VT, FF, NEL, U+2028 or U+2029 (`AreaProblem::Value`, `area.value`). Line breaks are allowed only in a `TextArea`; `TextEntry` keeps refusing them.
 - **TA-11 (M).** When a renderer sends an `Insert`, it shall first turn CR LF, CR, NEL, U+2028 and U+2029 into LF and remove the other controls. `check_entry_intent` shall refuse an `Insert` holding another line break (`InvalidText`).
-- **TA-12 (M).** The core shall refuse a value of more than `max_lines` logical lines (the count of LF plus one), more than `max_length` scalar values, or more than `MAX_AREA_BYTES`. Proposed: `MAX_AREA_LENGTH` 262,144, `MAX_AREA_BYTES` 1 MiB, `MAX_AREA_LINES` 65,536 (§4, question 4).
+- **TA-12 (M).** The core shall refuse a value of more than `max_lines` logical lines (the count of LF plus one), more than `max_length` scalar values, or more than `MAX_AREA_BYTES`. Proposed: `MAX_AREA_LENGTH` 262,144, `MAX_AREA_BYTES` 1 MiB, `MAX_AREA_LINES` 65,536. Re-sending 1 MiB per key is fine in process. **(S)** A host behind a socket should keep its areas small: that cost is the host's, not the core's (Installer's review).
 - **TA-13 (M).** When a pasted text is longer than one `Insert` allows, the renderer shall split it at grapheme-cluster boundaries into consecutive inserts, sent in order. **(S)** The insert limit of a text area should be 65,536 bytes instead of 1024.
 
 **Caret and keys.**
 - **TA-20 (M).** The caret shall stay a logical offset in scalar values on a cluster boundary (UT-06).
 - **TA-21 (M).** When Up, Down, Page Up or Page Down is pressed, or Home or End (which go to the start and end of the visual line), the renderer shall compute the new offset from its own layout of the frame on screen and send `Caret(To(n))`, which stays revision-bound and held while edits are in flight. Primary+Home and Primary+End send the relative `Home` and `End` (start and end of the value).
 - **TA-22 (M).** While a text area has the focus, Enter shall insert a line break, and Tab and Shift+Tab shall move the focus out of it, so that the keyboard is never trapped (WCAG 2.1.2). Tab never inserts a character. While an input method is composing, Enter commits the composition and inserts no line break (TA-53).
-- **TA-23 (S).** On the desktop and the web, Primary+Enter should be the screen's OK (MUI-052) while a text area has the focus. In the TUI, OK is reached by leaving the area with Tab (§4, question 5).
-- **TA-24 (M proposed by MailClient, pending Installer's review).** A selection, held by the host as an `anchor` beside the caret, should let Shift with a caret key extend it, an `Insert` replace it, and Backspace or Delete remove it. This changes `TextEdit`, shared with MUI-048, and needs Installer's review. Until then there is no selection, as in MUI-048. MailClient says that composing mail needs it in practice.
-- **TA-25 (M proposed by MailClient, pending Installer's review).** Undo and redo as intents (`TextEdit::Undo`, `Redo`), applied by the host, which keeps the history. Until Installer's review, this stays (C).
+- **TA-23 (S).** On the desktop and the web, Primary+Enter should be the screen's OK (MUI-052) while a text area has the focus. **(M)** In the TUI, OK is reached by leaving the area with Tab; Escape stays Back, and Ctrl+C is never trapped or held (Installer's review).
+- **TA-24 (M).** A `TextArea` shall have a selection, held by the host as an `anchor` beside the caret. Shift with a caret key gives relative moves that extend it, which compose like the other relative edits (MUI-048 §4); a selection made with the pointer is absolute, like `Caret(To(n))`, and revision-bound. An `Insert` replaces the selection, and Backspace or Delete removes it. A `TextEntry` gets a selection only when its document opts in; without it, MUI-048 is unchanged (proposed by MailClient, accepted by Installer).
+- **TA-25 (M).** A `TextArea` shall have undo and redo as edits (`TextEdit::Undo`, `Redo`) under MUI-048's rules: relative, composed in key order, one answer each, other intents held while they are in flight. The history is the host's (proposed by MailClient, accepted by Installer).
 
 **Clipboard.**
 - **TA-30 (M).** Primary+V shall paste the clipboard's plain text as inserts (TA-11, TA-13). Rich formats on the clipboard are ignored (rich clipboard: §2.9.1).
@@ -257,7 +260,16 @@ struct CommandIntent { screen_id, revision, widget, item, command }
 - **IA-10 (M).** A host shall be able to give a shortcut to an item command and to a choice marked as an action. Shortcuts are configured by the host: it reads the person's settings and writes them into the document. No renderer stores or changes a shortcut.
 - **IA-11 (M).** The core shall refuse a shortcut that the gate or text editing uses (`DocumentError::ReservedShortcut`, `shortcut.reserved`): Tab, Enter, Escape, Space, Backspace, the arrows, Page Up and Down, Home and End, with or without modifiers; Primary with C, V, X, A or Z; F10 with Shift, and the Menu key; `s` and `S` on a screen holding a table, since they sort it (MUI-022); and the printable fallbacks a decoder offers for scrolling. A shortcut never overrides the gate's navigation keys (MUI-022).
 - **IA-12 (M).** The core shall refuse two commands or actions of one screen with the same shortcut (`shortcut.duplicate`).
-- **IA-13 (S).** A letter or digit shortcut without Primary or Alt (`r` for reply) should be allowed, under IA-14: it never acts while a text entry or text area has the focus, and never on a key the gate reserves (IA-11). MUI-022 forbids a decoder to treat printable characters as activation, so this needs an amendment of MUI-022 and Installer's review. Type-ahead in lists, if it comes, would conflict with it (§4, question 10). `Delete` and `Insert` alone are allowed (MailClient's review).
+- **IA-13 (S).** A letter or digit shortcut without Primary or Alt (`r` for reply) should be allowed, through an amendment of MUI-022 that Installer accepted under six conditions:
+  1. it is opt-in per document, and a document without such shortcuts decodes exactly as today;
+  2. it never acts while a text entry or text area has the focus (IA-14);
+  3. it never acts on a screen holding a destructive choice, or text marked literal (UT-13) or untrusted (MUI-043);
+  4. the letter is shown beside its command, so that no action is hidden;
+  5. auto-repeat, composition keys and dead keys are ignored (IA-15);
+  6. it acts only on the drawn focus, and is held while edits are in flight (IA-15).
+
+  It never takes a key the gate reserves (IA-11). `Delete` and `Insert` alone are allowed (MailClient's review).
+- **IA-13a (M).** Type-ahead in lists and bare-letter shortcuts shall be exclusive per screen: the core refuses a document that asks for both (`shortcut.type-ahead`), with no rule of precedence (Installer's review).
 - **IA-14 (M).** While a text entry or text area has the focus, only shortcuts with Primary or Alt shall act.
 - **IA-15 (M).** When a shortcut is pressed, the renderer shall give the intent for the focused item only once that focus has been drawn (MUI-029), through the gate, only on the presented frame. An auto-repeated shortcut and a key of an input method's composition shall be ignored (MUI-022). While edits are in flight, the shortcut is held as every other intent is (MUI-048).
 - **IA-16 (M).** If a renderer cannot receive a shortcut (a terminal that cannot report Ctrl+Shift, a key the platform keeps), then it shall not show its hint. Every command shall stay reachable without its shortcut, through the menu of IA-20 to IA-23.
@@ -265,8 +277,8 @@ struct CommandIntent { screen_id, revision, widget, item, command }
 
 **Presentation.**
 - **IA-20 (M).** `manyui-desktop` and `web` shall open a menu of the item's commands on a secondary click (right click, Ctrl+click on macOS, a long press on touch), on Shift+F10 and on the Menu key. A secondary click shall name the item found under the pointer in the frame drawn (MUI-029), and also select it. The menu is drawn by the renderer, is keyboard-navigable (Up, Down, Enter, Escape), shows each command's shortcut, and is exposed as a menu with menu items. It is part of the frame: its items act only once the frame showing them is presented. Escape or a click outside closes it and gives no intent.
-- **IA-21 (M).** `manyui-tui` and `webterminal` shall list the focused item's commands in an overlay on a key the controller reserves (proposed: F10 with Shift, and a printable fallback limited to opening the list; §4, question 10), as numbered choices. Escape closes it.
-- **IA-22 (M).** Line mode shall print the commands once under the widget, with their IDs, and shall accept a command on a numbered row with a syntax approved by Installer, as its line mapping is (§4, question 11).
+- **IA-21 (M).** `manyui-tui` and `webterminal` shall list the focused item's commands in an overlay, as numbered choices, opened with Shift+F10 or the Menu key only, both reserved in IA-11; no printable key opens it. Escape closes it (Installer's review).
+- **IA-22 (M).** Line mode shall work in two steps: the person picks the row by its number, then gets a numbered list of that row's commands, with 0 for back. Nothing parses `3 r` or `3:reply` (Installer's review).
 - **IA-23 (M).** A menu, whatever the renderer, shall be renderer state, never in the document and never in an intent until a command is chosen, as an input method's composition is.
 - **IA-24 (S).** A destructive command should be set apart in a menu (last, after a separator), never by colour alone.
 - **IA-25 (C).** A swipe on a row (trackpad or touch, left or right) could give a command the host has already declared for it, such as archive or delete, as a `CommandIntent` through the gate. The host says which command each direction gives. A swipe is a renderer gesture, never the only way to a command (MailClient's review).
@@ -303,7 +315,7 @@ MUI-057 stage 4 embeds Latin, Arabic and Hebrew fonts (UT-33). A mail client mee
 - **FF-03 (M).** System fallback shall never be available in `manyui-kms`, and shall be off in the headless goldens, which keep the embedded fonts only.
 - **FF-04 (M).** No system font shall be embedded, copied to disk or shipped. Only its metadata is cached, in memory. System fonts are the platform's, so MUI-054's rule on font data is unaffected.
 - **FF-05 (M).** When neither embedded nor system fonts cover a cluster, UT-14 and UT-14a shall apply: one visible replacement, or a refused frame where the host asked for that.
-- **FF-06 (M).** Where the host asks to refuse missing glyphs (UT-14a), system fallback shall be off by default, and on only if the host enables both. The risk is confusable names: a system font the product never tested can draw two different names alike, or draw a character the embedded fonts would have refused, on a confirmation whose object must be read exactly (DesktopApp's review).
+- **FF-06 (M).** Where the host asks to refuse missing glyphs (UT-14a), system fallback shall be off by default, and on only if the host enables both (DesktopApp's and Installer's reviews). The risk is confusable names: a system font the product never tested can draw two different names alike, or draw a character the embedded fonts would have refused, on a confirmation whose object must be read exactly.
 - **FF-07 (S).** Scanning the system's fonts should not delay the first frame by more than 50 ms: the `fontdb` scan runs lazily, on the first cluster the embedded fonts do not cover.
 - **FF-08 (C).** Colour emoji from the system font (Apple Color Emoji, Segoe UI Emoji, Noto Color Emoji), where `swash` draws its colour format.
 
@@ -429,7 +441,15 @@ The owner asked to reconsider these points instead of refusing them. None has a 
 
 **Constraints.** It relaxes MUI-048's rule that a renderer never echoes locally, and so needs Installer's review and the owner's decision. The host's value stays the only truth: any divergence, such as a refused or clipped edit, is answered with the full value, and the renderer drops its copy. `TextEdit::apply` is the one shared function both sides apply.
 
-**Open questions.** Whether TA-54 and TA-56 already meet the target in process, which should be measured first; how a renderer detects that its copy diverged.
+**Installer's review.** Not adopted. It stays so for now: TA-54 and TA-56 are measured in process first. Should the owner adopt it later, Installer's conditions are:
+- opt-in per `TextArea` only, never on a `TextEntry` or a `SecretEntry`;
+- Enter, OK and every intent that is not an edit held until the host's revision answering every edit has arrived;
+- the host's answer carries the value's length and a checksum, so that a divergence drops the renderer's copy;
+- never on a screen holding a destructive choice or literal text.
+
+These stay the owner's decision.
+
+**Open questions.** Whether TA-54 and TA-56 already meet the target in process, which is measured first.
 
 #### 2.9.6 Resizable panes
 
@@ -483,17 +503,17 @@ Proposed order, each stage on a branch, with Installer's review for anything in 
 ## 4. Questions for review
 
 1. **The owner:** are popups, tooltips and modals covered as read in §2 (menus by MUI-061, a modal as a screen or a window, tooltips only repeating visible text)? Is dragging items within the app (a message onto a folder) needed, or does a "Move to" command (MUI-061) suffice? *Answered by MailClient's review: covered; "Move to" replaces dragging within the app; drag out stays (W) later (MW-17); resizable panes and a calendar grid are noted in §2.9.6.*
-2. **Installer, DesktopApp:** image limits: 16 Mpx an image with each side at most 16,384 (MailClient's review, replacing 4096 px a side), 64 MiB an image (DesktopApp's review, so that IM-02 and IM-03 agree), 64 MiB of pixels present and 1024 images a document, with pixel windowing (IM-15 to IM-18). **ClusterConsole:** pixels inline as base64 in `manyui-document/1`, or beside the document through a binary call of the component?
-3. **Installer:** may images and text areas, which can make a document of tens of MiB, stay in `Document`, which is `Clone` and compared, with `Arc` sharing (IM-04)? Partly answered by pixel windowing: only the pixels present count (IM-03). *DesktopApp's review: a clone is one reference count per image; hosts reuse the `Arc` of unchanged images; the cache is keyed on the pointer and the target size (IM-04, IM-23); base64 adds a third. Installer's answer is still awaited.*
-4. **Installer, DesktopApp:** text area limits (262,144 scalar values, 1 MiB, 65,536 lines) with one revision per edit (MUI-048): is re-sending a 1 MiB value per key acceptable in process, or should a long value be windowed like a collection? *MailClient's review: TA-54 becomes (M), TA-56 (S) is added, and a local echo is an option under study (§2.9.5).* *DesktopApp's review: re-sending is fine in process, reshaping is not; TA-54 names the method; no windowing on the desktop at these limits.*
-5. **Installer, KmsConsole:** in the TUI, OK from a text area only by leaving it with Tab, since terminals cannot report Primary+Enter?
+2. **Installer, DesktopApp:** image limits: 16 Mpx an image with each side at most 16,384 (MailClient's review, replacing 4096 px a side), 64 MiB an image (DesktopApp's review, so that IM-02 and IM-03 agree), 64 MiB of pixels present and 1024 images a document, with pixel windowing (IM-15 to IM-18). **ClusterConsole:** pixels inline as base64 in `manyui-document/1`, or beside the document through a binary call of the component? *Installer's answer: no objection; it uses neither images nor text areas.*
+3. **Installer:** may images and text areas, which can make a document of tens of MiB, stay in `Document`, which is `Clone` and compared, with `Arc` sharing (IM-04)? Partly answered by pixel windowing: only the pixels present count (IM-03). *DesktopApp's review: a clone is one reference count per image; hosts reuse the `Arc` of unchanged images; the cache is keyed on the pointer and the target size (IM-04, IM-23); base64 adds a third.* *Installer's answer: accepted, with `Arc` sharing, equality by pointer first, `Debug` without bytes and CR-01, on the condition of CR-07.*
+4. **Installer, DesktopApp:** text area limits (262,144 scalar values, 1 MiB, 65,536 lines) with one revision per edit (MUI-048): is re-sending a 1 MiB value per key acceptable in process, or should a long value be windowed like a collection? *MailClient's review: TA-54 becomes (M), TA-56 (S) is added, and a local echo is an option under study (§2.9.5).* *DesktopApp's review: re-sending is fine in process, reshaping is not; TA-54 names the method; no windowing on the desktop at these limits.* *Installer's answer: no objection; re-sending is fine in process, and a host behind a socket keeps its areas small (TA-12).*
+5. **Installer, KmsConsole:** in the TUI, OK from a text area only by leaving it with Tab, since terminals cannot report Primary+Enter? *Answered by Installer: yes; Escape stays Back and Ctrl+C is never trapped or held (TA-23).*
 6. **DesktopApp:** does AccessKit carry a spelling or grammar state per text run, or only per node (`invalid`)? If only per node, split the text runs at mark boundaries? *Answered: per run, by splitting the runs (TA-44); not exported to AT-SPI by `accesskit_atspi_common` 0.21.2, so text is the guaranteed path (TA-46).*
 7. **DesktopApp, KmsConsole:** fractional scale factors in `manyui-raster`, or the next integer scale scaled down by the platform? *DesktopApp's answer: quarter steps, which `manyui-raster` already has (PF-08). KmsConsole's answer is still awaited.*
 8. **The owner:** acknowledge Xcode and the Windows SDK as build tools outside MUI-054, as Bun was. Which machines run the macOS and Windows tests?
-9. **Installer:** `ItemCommand` and `CommandIntent`, to avoid the existing `ItemAction`?
-10. **Installer:** which key opens the command overlay in the TUI, and may a printable fallback open it, given MUI-022? Bare-letter shortcuts are now (S) under IA-14 (MailClient's review): do you accept the MUI-022 amendment they need, with `s` and `S` reserved on table screens and the printable scroll fallbacks reserved? Should type-ahead in lists, if it ever comes, take precedence over them?
-11. **Installer:** the line-mode syntax for a command on a numbered row.
-12. **Installer, DesktopApp:** system fallback off by default where missing glyphs are refused (FF-06)? *DesktopApp's answer: yes (FF-06, now M). Installer's answer is still awaited.*
+9. **Installer:** `ItemCommand` and `CommandIntent`, to avoid the existing `ItemAction`? *Answered: yes.*
+10. **Installer:** which key opens the command overlay in the TUI, and may a printable fallback open it, given MUI-022? Bare-letter shortcuts are now (S) under IA-14 (MailClient's review): do you accept the MUI-022 amendment they need, with `s` and `S` reserved on table screens and the printable scroll fallbacks reserved? Should type-ahead in lists, if it ever comes, take precedence over them? *Answered: Shift+F10 and the Menu key only (IA-21); the amendment is accepted under six conditions (IA-13); type-ahead and bare letters are exclusive per screen (IA-13a).*
+11. **Installer:** the line-mode syntax for a command on a numbered row. *Answered: two steps, the row then a numbered list of its commands with 0 for back (IA-22).*
+12. **Installer, DesktopApp:** system fallback off by default where missing glyphs are refused (FF-06)? *Answered by DesktopApp and Installer: yes (FF-06, now M).*
 13. **DesktopApp:** where `wgpu`'s present returns no result, is "present returned" the right point for `presented`, as `Ok` from `softbuffer` is today? *Answered: yes, with Fifo, a frame latency of 1, and no present of a lost or outdated surface (GP-04).*
 14. **DesktopApp:** `winit` does not report dropped files on Wayland at the version pinned, to be confirmed. If so, `manyui-desktop` handles the Wayland data device itself, as it does `tablet-v2`. **ClusterConsole:** `File` objects passed to the host for a drop on the web? *DesktopApp's answer: confirmed for 0.30.13; plan in MW-10a, batching in MW-10b, position optional. ClusterConsole's answer is still awaited.*
 15. **The owner:** which machine, with a real GPU and a Wayland session, is the reference for MUI-064's measurement (GP-06)? It is named here by its role.
