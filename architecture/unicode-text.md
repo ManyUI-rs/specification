@@ -5,7 +5,7 @@ SPDX-License-Identifier: MIT
 
 # Unicode text in both directions (MUI-057)
 
-Status: **approved** (the owner, 2026-12-25: "the core must support every kind of character, and right-to-left as well as left-to-right text"). Reviewed by Installer (core) and DesktopApp (raster, desktop); KmsConsole and ClusterConsole are to review stage 4 and the web stage after the fact. Stage 1 (core and JSON) is in `manyui-rs` ebb59d9, stage 2 (`web`) in web 962e063 and stage 3 (TUI and line mode) in `manyui-rs` main; stage 4 in `manyui-raster` (`unicode-raster` 93ccd4f: shaping, fallback fonts, the explicit missing-glyph choice) and `manyui-desktop` (`unicode-desktop` 31ef22a: language and direction for accessibility), reviewed by KmsConsole and Installer on 2026-12-25; stage 5 is not implemented.
+Status: **approved** (the owner, 2026-12-25: "the core must support every kind of character, and right-to-left as well as left-to-right text"). Reviewed by Installer (core) and DesktopApp (raster, desktop); KmsConsole and ClusterConsole are to review stage 4 and the web stage after the fact. Stage 1 (core and JSON) is in `manyui-rs` ebb59d9, stage 2 (`web`) in web 962e063 and stage 3 (TUI and line mode) in `manyui-rs` main; stage 4 in `manyui-raster` main 9a45aa6 (shaping, fallback fonts, the explicit missing-glyph choice) and `gui-desktop` main baa93c7 (language and direction for accessibility), reviewed by KmsConsole and Installer on 2026-12-25; stage 5 is not implemented.
 
 Requirements use EARS. Priorities use MoSCoW: **M** must, **S** should, **C** could, **W** won't (this time).
 
