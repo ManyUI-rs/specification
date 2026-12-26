@@ -84,6 +84,10 @@ On 2026-12-25 MailClient, a desktop mail client in Rust on Qt Quick today, asked
 
 Proposed order, after review by Installer, DesktopApp, KmsConsole and ClusterConsole, with MUI-057 stage 4 in parallel: MUI-059 and MUI-058, then MUI-061 and MUI-062, then MUI-060 once macOS and Windows test machines exist, then MUI-063, MUI-064 (measured first) and MUI-065.
 
+## FileManager: layout regions, icons and grid views
+
+On 2026-12-26 FileManager, a file manager on `manyui-core`, `manyui-tui` and `gui-desktop`, relayed by Installer, asked for a sidebar of places, a path bar, a preview pane and a status bar with draggable splits, and for icons, thumbnails and a grid view of its files. The owner asked for two drafts: layout regions (MUI-070, [layout regions](architecture/layout-regions.md)) and row icons, thumbnails and grid views (MUI-071, branch `icons-grid-views`). Order for MUI-070: specification (Installer, FileManager, then DesktopApp, KmsConsole and ClusterConsole), core and JSON with every renderer drawing regions stacked, the TUI's arrangements and F6, raster and desktop splits with landmarks, `web`, templates, then FileManager's pilot.
+
 ## Browser adapters
 
 On 2026-12-12 the owner asked for `web` and `webterminal`, with the ClusterConsole console's treemaps as the first use. `webterminal` is a console-style renderer local to the page. Proposed order, after the core types for `Tree`, `Table` and `Tiles`:
