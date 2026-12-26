@@ -84,6 +84,10 @@ On 2026-12-25 MailClient, a desktop mail client in Rust on Qt Quick today, asked
 
 Proposed order, after review by Installer, DesktopApp, KmsConsole and ClusterConsole, with MUI-057 stage 4 in parallel: MUI-059 and MUI-058, then MUI-061 and MUI-062, then MUI-060 once macOS and Windows test machines exist, then MUI-063, MUI-064 (measured first) and MUI-065.
 
+## FileManager: file manager adopter
+
+On 2026-12-26 FileManager, a file manager on `manyui-core`, `manyui-tui` and `manyui-desktop`, relayed by Installer, asked for modified keys (Ctrl, Alt and Shift with a key, F2, Delete) in the TUI and on the desktop, a context menu on rows, and native multi-selection instead of its own "Marked" column. The owner asked for drafts. MUI-068 ([modified keys and row menus](architecture/modified-keys-menu.md)) completes MUI-061 with how each renderer receives a declared shortcut and how a row's menu behaves; multi-selection is drafted separately as MUI-069. Installer's conditions: modified keys stay out of private views and secret entries, and a menu's entries are the document's commands, checked like any intent. Proposed order, after the owner's go and the reviews of Installer and FileManager: core and JSON, the TUI, raster, the desktop with AccessKit, then `web`.
+
 ## Browser adapters
 
 On 2026-12-12 the owner asked for `web` and `webterminal`, with the ClusterConsole console's treemaps as the first use. `webterminal` is a console-style renderer local to the page. Proposed order, after the core types for `Tree`, `Table` and `Tiles`:
