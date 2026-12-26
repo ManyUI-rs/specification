@@ -5,7 +5,7 @@ SPDX-License-Identifier: MIT
 
 # Secret input: how a host receives a secret entry's keys (MUI-073, draft)
 
-Status: **Draft, awaiting owner go and reviews (KmsConsole, DesktopApp); Installer and FileManager answered (§14)**. Not implemented. Requirements SI-01 to SI-30. Drafted on 2026-12-26 for FileManager's question, relayed by Installer. It amends MUI-047 (secret entry), and touches MUI-048 §5, MK-01 and the KMS graphical renderer's pointer rule (§6.2).
+Status: **Draft, direction approved by the owner (2026-12-26): option (C), the desktop handoff as an exception to MUI-008, web secret input W. Awaiting KmsConsole's and DesktopApp's answers (§12) before it becomes an approved draft; Installer and FileManager answered (§14)**. Not implemented. Requirements SI-01 to SI-30. Drafted on 2026-12-26 for FileManager's question, relayed by Installer. It amends MUI-047 (secret entry), and touches MUI-048 §5, MK-01 and the KMS graphical renderer's pointer rule (§6.2).
 
 Requirements use EARS. Priorities use MoSCoW: **M** must, **S** should, **C** could, **W** won't (this time).
 
@@ -162,3 +162,4 @@ Each step on its own branch, with Installer's review of the core and TUI steps.
 
 1. **Draft** (2026-12-26): SI-01 to SI-30, for FileManager's question relayed by Installer.
 2. **Installer's and FileManager's answers** (2026-12-26): (C) agreed. Q4: Installer keeps decoding its own events and uses `focused_secret`/`route_key` for routing, so SI-13 says the helper is optional. Q5: Installer types its passphrase twice in one entry; for hosts with two, SI-02 prefers disabling the finished first. Q6: SI-24 becomes **M**; Installer's only private view shows a secret and never takes one. Q7: SI-27a adds per-secret echo where the order can be guaranteed; SI-27 stays the fallback. Q10: FileManager needs no show toggle (SI-30 stays **W**); paste from a password manager is needed (SI-21); "remember in the keyring" is an ordinary choice. Q11: SI-18's limit is accepted for a first version. Installer's view on Q8 and Q9, as the KMS installer: a core `secret_key_role` with `manyui-kms` only mapping keysyms, and a pointer focus with a focus ring are fine; KmsConsole's own answer is awaited.
+3. **Owner's decisions** (2026-12-26): Q1, go for (C). Q2, `manyui-desktop`'s `SecretEdit` handoff (SI-14) is an accepted exception to MUI-008, since the window owns the events and the secret never enters a document or frame. Q3, secret input in `web` and `webterminal` stays **W** (SI-30); a browser product uses the browser's own form.
