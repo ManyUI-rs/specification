@@ -289,6 +289,15 @@ Requirements use EARS. Priorities use MoSCoW: **M** must, **S** should, **C** co
 
 A private notice (MUI-050) never scrolls, so KG-01 to KG-05 change nothing there.
 
+### 6.5 A pen outside drawing areas (MUI-055, a fix reported by the owner via Sketcher, 2026-12-26)
+
+The owner found, through Sketcher, on KWin/Wayland with a Wacom One, that a pen could not click a button, a choice, a tree row or a tile in a `manyui-desktop` window, while the mouse and the keyboard worked. Once a client binds `tablet-v2` on its connection, the compositor delivers the tool through that protocol only and no longer emulates the pointer for it, and `manyui-desktop` dropped every pen event outside a drawing area: the pen then gave neither pointer input nor a `PenEvent`. GTK and Qt treat a tablet tool outside a canvas as the pointer, and so does `manyui-desktop` now. Requirements use EARS, priorities MoSCoW.
+
+- **PP-01 (M).** Where a tablet tool is outside every drawing area, `manyui-desktop` shall treat tip down, tip up and motion as the pointer's press, release and hover, through the same targets and gate; proximity out clears hover. A tap on a button then acts as a click does, and a tap on a choice, a tree row or a tile as a click on it does (6.2).
+- **PP-02 (M).** When the tip goes down over a drawing area, `manyui-desktop` shall report it as pen events until the tip comes up, and never to the pointer, even where the tool leaves the area (the stroke is closed for the host at the area's edge and reopened where the tool comes back, as before). When the tip goes down outside every drawing area, it shall be the pointer's press until the tip comes up, and give no pen event, even over an area.
+- **PP-03 (M).** The emulated events shall take the mouse's own path, on the event loop's thread: positions in physical pixels of the window, converted from the tablet's surface coordinates with the window's scale factor as the mouse's are, hit-tested against the frame on screen only (MUI-022), and acting only through the gate and its show-then-act rules (6.4, KG-08). Over a drawing area, pen events stay `PenEvent`s.
+- **PP-04 (S).** When the tool leaves proximity or is removed with its tip down, the pointer should leave the window before the release, so that the release acts on nothing. The tool's barrel buttons are not mapped to the pointer, and assistive technology needs nothing new.
+
 ## 7. Guarantees and how they are tested
 
 | Guarantee | Mechanism | Test |
