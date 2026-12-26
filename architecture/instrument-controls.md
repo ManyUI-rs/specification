@@ -5,7 +5,7 @@ SPDX-License-Identifier: MIT
 
 # Control instruments (MUI-056 stage 2, draft)
 
-Status: **draft for review**, not approved, not implemented. Requirements IC-01 to IC-55. DesktopApp's review is folded in (2026-12-26, §11); the other reviews are awaited. Reviewers: Installer (`manyui-core`, `manyui-json`, `manyui-tui`), KmsConsole (`manyui-raster` on KMS, input), DesktopApp (`manyui-desktop`, accessibility), ClusterConsole (`web`) and a web adopter (a notes application).
+Status: **draft for review**, not approved, not implemented. Requirements IC-01 to IC-56. DesktopApp's review and the web adopter's remarks are folded in (2026-12-26, §11); the other reviews are awaited. Reviewers: Installer (`manyui-core`, `manyui-json`, `manyui-tui`), KmsConsole (`manyui-raster` on KMS, input), DesktopApp (`manyui-desktop`, accessibility), ClusterConsole (`web`) and a web adopter (a notes application).
 
 "Stage 2" here is the controls stage that [instruments](instruments.md) announces in its introduction, §3 (isolation) and §4 (safety). It is not step 2 of that document's order (§7, core and JSON for the display instruments), which is done.
 
@@ -194,11 +194,15 @@ enum ControlValue { Bool(bool), Position(String), Number(f64) }
   - the pinned bundle the host serves still runs in the page realm;
   - any other module runs in the sandboxed frame. There its `set` and `save_changes` reach the component only as `postMessage` data, translated and checked the same way;
   - in both cases, library code can call `set` at any time with any value, so its writes are never trusted. The core check and the rate bound apply to every write, and the host authorises every intent (IC-45).
+- **IC-56 (M).** On touch devices, a knob shall take the drag only after a deliberate gesture (the web adopter, 2026-12-26):
+  - a vertical drag that starts on the knob and passes `touch_drag_threshold`, a component parameter, 8 CSS px by default. Until then the knob takes no value and sends no intent, so a tap or a short slip never turns it;
+  - the component sets `touch-action: none` on the knob element only, never on its container, so the page or side panel around it scrolls normally. The library uses pointer capture but sets no `touch-action` itself.
 - **IC-32 (M).** The component shall draw, outside the library's container, the pending badge and `aria-busy` (IC-21), the error with `aria-describedby` (IC-22), and the local refusal of IC-17. The library's arming and its stale badge never show, since the component turns both off.
 - **IC-33 (S).** Headless Chromium tests shall cover:
   - a press, a toggle, a selector move, a knob drag and a keypad entry, each giving exactly the intents expected;
   - a drag on a host that answers late, giving at most one intent in flight and the last value;
   - a module calling `set` in a loop, staying bounded;
+  - a touch drag on a knob shorter than `touch_drag_threshold` giving no intent, and a touch scroll on its container moving the page (IC-56);
   - all of it under the strict CSP of stage 1.
 
 ### 6.2 `manyui-raster` (KMS, `manyui-desktop`)
@@ -283,7 +287,7 @@ enum ControlValue { Bool(bool), Position(String), Number(f64) }
 1. This specification, reviewed by Installer, KmsConsole, DesktopApp, ClusterConsole and the web adopter.
 2. `manyui-core` and `manyui-json` (Installer's review): `Widget::Control`, the extended table, the `emergencystop` refusal for instruments and controls, `check_control_intent`, `ControlCheck`, the document type and the `control` event, and their schemas. Text renderers refuse controls explicitly (IC-44). Line and TUI goldens do not change.
 3. `manyui-raster`: drawings, keys and pointer through the gate, held drags and the pending mark, with goldens in both schemes (on the build machine). Then gui-desktop: AccessKit (IC-38, IC-50 to IC-53), the held-change expiry (IC-54), and the Orca run (IC-55).
-4. `web`: the translating model, the traits of IC-30, the pending and error marks, and the headless tests of IC-33.
+4. `web`: the translating model, the traits of IC-30, the pending and error marks, the knob's touch threshold (IC-56), and the headless tests of IC-33.
 5. `manyui-tui`, `manyui-cells`, `manyui-cli` and `webterminal`: the text forms and keys of §6.4.
 6. The playground: the PackML example switches from ManyUI buttons to control instruments (Start, Stop and Reset as push buttons, the mode as a selector, a speed setpoint as a knob, with `confirm` on Stop), and the pump-station example application gains its setpoint as a `numericentry`.
 
@@ -313,9 +317,9 @@ enum ControlValue { Bool(bool), Position(String), Number(f64) }
 3. The library's own local state: the `<select>` pick shown for one frame, the pressed look, and the Knob's entry turned off.
 
 **The web adopter**
-1. On a phone, a knob's drag against page scrolling. The library uses pointer capture, but not `touch-action` on the knob.
-2. Whether its pilot needs controls at all.
-3. Whether the pending badge is visible enough.
+1. Settled: on a phone, a knob takes the drag only past a threshold, and `touch-action: none` is on the knob element only (IC-56) (the web adopter, 2026-12-26).
+2. Settled: its pilot does not need controls for now, since its panels are read-and-activate treegrids (the web adopter, 2026-12-26).
+3. Closed: no real use yet; revisit with an adopter that has controls (the web adopter, 2026-12-26).
 
 ## 10. References
 
@@ -329,3 +333,4 @@ enum ControlValue { Bool(bool), Position(String), Number(f64) }
 
 1. **Draft** (2026-12-26): IC-01 to IC-49, for review by Installer, KmsConsole, DesktopApp, ClusterConsole and the web adopter.
 2. **DesktopApp, desktop and accessibility** (2026-12-26): `RadioGroup` kept, with the focus on the current radio and every radio disabled when keyed and locked (IC-50); `Switch` as an AT-SPI `ToggleButton`, `toggled` always explicit (IC-51); numeric `SetValue` gives `Set(Number)`, the knob accepts it, and `numericentry` is not a text input (IC-52); actions of assistive technologies bound to the presented frame's tree (IC-53); held changes expire, after `held_expiry` (1 s) at the latest (IC-54); knob drag in logical pixels, Shift for fine moves, a base fixed at the drag's start (IC-36); the selector's minimum measured from its labels (IC-34); no live announcement for a focused slider or spin button (IC-39); the Orca checks (IC-55). No objection to IC-01 and IC-02 (the emergency stop refused) or to IC-05 (momentary actions out of scope). DesktopApp's three questions are settled; the other reviewers' questions stay open.
+3. **The web adopter** (2026-12-26): on touch devices a knob takes the drag only after a vertical drag past `touch_drag_threshold` (8 CSS px), with `touch-action: none` on the knob element only (IC-56). Its pilot does not need controls for now, since its panels are read-and-activate treegrids; the visibility of the pending badge is left until an adopter with controls can judge it.
