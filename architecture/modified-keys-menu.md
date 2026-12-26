@@ -153,7 +153,7 @@ Document::with_standard_commands(widget, Vec<StandardDecl>)
 
 - **SC-01 (M).** A host shall be able to declare, as a document mark by widget ID, which standard commands a `Tree`, `Table` or `Tiles` widget supports, each once (`standard.duplicate`) and enabled or not, so that no existing struct gains a field and a document without the mark keeps its construction, equality, `Debug`, screen ID, JSON and every output byte-identical (CR-01, CR-07). `SelectAll` shall be declared only on a multiselectable widget (MUI-069, `standard.select-all`).
 - **SC-02 (M).** Standard commands shall never be available in a private view or in a document holding a `SecretEntry`: the core refuses them as it refuses shortcuts and item commands (MK-04, MK-05a), and the decoders of MK-06 never map their keys there.
-- **SC-03 (M).** A standard command shall be a checked intent like any other (MUI-004), checked by the core against the document drawn and refused when it is not declared or not enabled (`StandardNotDeclared`):
+- **SC-03 (M).** A standard command shall be a checked intent like any other (MUI-004), checked by the core against the document drawn and refused when it is not declared (`StandardNotDeclared`) or declared disabled (`Disabled`, as a disabled host command; Installer's review of stage 2):
   - Copy and Cut give a `CommandIntent` with `command: CommandName::Standard(..)` and the target a menu key would name (CM-04, MUI-069 MS-26): the selection, or else the focused row;
   - Paste and Undo give a `CommandIntent` with the target `Widget`; the host knows where it pastes and what it undoes;
   - SelectAll gives MUI-069's `SelectionChange::All`, so Ctrl+A has one meaning in a multiselectable widget (MS-16);
