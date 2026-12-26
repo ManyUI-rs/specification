@@ -5,7 +5,7 @@ SPDX-License-Identifier: MIT
 
 # Modified keys and row context menus (MUI-068, draft)
 
-Status: **Draft, awaiting owner go and reviews (Installer, FileManager)**. Not approved, not implemented. Requirements MK-01 to MK-24 and CM-01 to CM-20. Drafted at the owner's request (2026-12-26) for FileManager, relayed by Installer. DesktopApp's look at `manyui-desktop` and AccessKit is welcome but not required.
+Status: **Draft, reviewed by Installer and FileManager (2026-12-26), awaiting the owner's go**. Not approved, not implemented. Requirements MK-01 to MK-24 (with MK-05a, MK-07a, MK-07b and MK-15a), CM-01 to CM-20 (with CM-13a), and SC-01 to SC-13. Drafted at the owner's request (2026-12-26) for FileManager, relayed by Installer. DesktopApp's look at `manyui-desktop` and AccessKit is welcome but not required.
 
 This draft builds on MUI-061 ([desktop adopter §2.4](desktop-adopter.md), approved draft, not implemented): it keeps MUI-061's model (`ItemCommand`, `Shortcut`, `CommandIntent`) and its requirements IA-01 to IA-29, and adds what FileManager needs and MUI-061 left open. Where it changes an IA requirement, §8 says so.
 
@@ -26,7 +26,7 @@ What exists today:
 
 Installer relayed two constraints with the request. Both are **M** here:
 
-- modified keys stay out of private views (MUI-018 amendment, MUI-050) and secret entries (MUI-047) (MK-04 to MK-06);
+- modified keys stay out of private views (MUI-018 amendment, MUI-050) and secret entries (MUI-047) (MK-04 to MK-06), and so do item commands and menus with a secret entry (MK-05a);
 - a context menu's entries are document actions, checked like any intent (MUI-004, MUI-051, MUI-061), never operations of the renderer (CM-01, CM-02).
 
 ## 2. Two models compared
@@ -59,14 +59,17 @@ Installer relayed two constraints with the request. Both are **M** here:
 
 - **MK-04 (M).** `manyui-core` shall refuse a `PrivateView` whose document declares any shortcut or item command (`OnScreenError::ShortcutInPrivateView`). A private view has no menu.
 - **MK-05 (M).** `manyui-core` shall refuse a document that holds a `SecretEntry` and declares any shortcut (`DocumentError::ShortcutWithSecretEntry`, `shortcut.secret-entry`).
-- **MK-06 (M).** While a private view or a document holding a `SecretEntry` is on screen, every renderer's decoder shall decode only the keys of the gate and of text editing, as before this draft, and no shortcut: no modified key besides Interrupt. This is defence in depth for MK-04 and MK-05, and each renderer has a test for it. The keys of a secret go to the product's own input path (MUI-047), never to a decoder of this draft.
+- **MK-05a (M).** `manyui-core` shall refuse a document that holds a `SecretEntry` and declares any item command or standard command (§7a) (`DocumentError::CommandWithSecretEntry`, `command.secret-entry`), so that such a document has no menu either. A pointer could otherwise still open a menu there, and a secret screen does one thing only, which is what makes it auditable. It costs FileManager nothing, since a rename is not a secret (Installer's review, 2026-12-26).
+- **MK-06 (M).** While a private view or a document holding a `SecretEntry` is on screen, every renderer's decoder shall decode only the keys of the gate and of text editing, as before this draft, and no shortcut, standard command or menu key: no modified key besides Interrupt, and a secondary click or long press opens nothing. This is defence in depth for MK-04 and MK-05, and each renderer has a test for it. The keys of a secret go to the product's own input path (MUI-047), never to a decoder of this draft.
 
 ## 4. Keys
 
 - **MK-07 (M).** The vocabulary shall stay MUI-061's `ShortcutKey`: `Letter` (ASCII `a` to `z`), `Digit` (0 to 9), `F(n)`, `Delete` and `Insert`, with the modifiers `primary`, `shift` and `alt`. FileManager's F2 is `F(2)`, and its Delete is `Delete`. `F(n)` shall be limited to 1 to 12 (`shortcut.key`).
+- **MK-07a (S).** `ShortcutKey` should gain `Period`, matched by the character `.` (MK-09), so that a host can bind Primary+Shift+. and Alt+. (show hidden files, FileManager's request). Terminal caveat: without a keyboard protocol a terminal sends Ctrl+. as a plain `.` or nothing, and Alt+. as Escape then `.` (MK-14), so `manyui-tui` receives neither there and hides their hints (MK-12); with the kitty protocol (MK-15) it receives them.
+- **MK-07b (C).** `ShortcutKey` could gain `Plus` and `Minus`, matched by the characters `+` and `-` whether typed on the main keys or the keypad, so that Primary+plus and Primary+minus can zoom. On a US layout `+` needs Shift: the renderer matches the character typed, and also the `=` key with Primary alone, as browsers do for zoom. The terminal caveat of MK-07a applies: Ctrl with `+`, `-` or `=` is not received without a keyboard protocol.
 - **MK-08 (M).** A letter shall be written in lower case, with `shift: true` for Shift. The core refuses an upper-case `Letter` (`shortcut.case`), so that each shortcut has one spelling and one comparison.
 - **MK-09 (S).** A letter should be matched by the character its key types without modifiers in the active layout, so that Ctrl+Z is the key marked Z on AZERTY as on QWERTY (`winit`'s key without modifiers on the desktop, xkb's on KMS). Where that character is not an ASCII letter (a Cyrillic or Greek layout), the renderer should match the letter of the key at the same place on the US layout, as most toolkits do (§10, question 8).
-- **MK-10 (M).** In addition to IA-11, the core shall refuse these shortcuts (`shortcut.reserved`), since they are reserved on at least one renderer whatever the terminal or platform:
+- **MK-10 (M).** In addition to IA-11, the core shall refuse these shortcuts (`shortcut.reserved`), since they are reserved on at least one renderer whatever the terminal or platform. A reserved key is never bound by a document; the standard commands of §7a are the only way a screen gets copy, paste, undo or back on these keys, through the renderer's own mapping (SC-05):
   - Primary+Q, which is Interrupt on the desktop;
   - Primary with I, M, H and J: on a terminal without a keyboard protocol they send the same bytes as Tab, Enter, Backspace and line feed (§10, question 2);
   - Alt with F1 to F12, and every shortcut with both Primary and Alt: they switch consoles on a Linux virtual console and on KMS, and a terminal or platform may report AltGr as Ctrl+Alt (MUI-060 PF-06);
@@ -77,14 +80,15 @@ Installer relayed two constraints with the request. Both are **M** here:
 **Receivable keys.** A shortcut the core accepts may still not arrive on a given renderer.
 
 - **MK-12 (M).** Each renderer shall decide, from its own input, which of a screen's shortcuts it can receive. For one it cannot receive, it shall show no hint (IA-16) and never decode it from an ambiguous input: on a terminal without a keyboard protocol, byte 0x08 is always Backspace, never Ctrl+H. `manyui-tui` shall expose the decision as `DocumentController::receivable(&Shortcut) -> bool`, so that a host can test it and choose another key.
-- **MK-13 (M).** Without a keyboard protocol, `manyui-tui` shall receive: Primary (Ctrl) with a letter other than those of MK-10 and IA-11; F1 to F12, Delete and Insert alone; and a letter with Shift as an upper-case character. It shall not receive Ctrl with Shift or with a digit, nor the Menu key. It shall receive Shift or Ctrl with F-keys, Delete or Insert only where the terminal reports them with xterm's modifier parameters, and so not on a Linux virtual console, whose keymap decides what these keys send. Ctrl+S arrives in raw mode, which turns flow control off, but may not arrive over a serial line with flow control upstream. The tests pin this table for `TERM=linux`, `xterm-256color` and `vt100`.
+- **MK-13 (M).** Without a keyboard protocol, `manyui-tui` shall receive: Primary (Ctrl) with a letter other than those of MK-10 and IA-11; F1 to F12, Delete and Insert alone; and a letter with Shift as an upper-case character. It shall not receive Ctrl with Shift or with a digit, nor the Menu key. It shall receive Shift or Ctrl with F-keys, Delete or Insert only where the terminal reports them with xterm's modifier parameters, and so not on a Linux virtual console, whose keymap decides what these keys send. Ctrl+S arrives in raw mode, which turns flow control off, but may not arrive over a serial line with flow control upstream. The tests pin this table for `TERM=linux`, `xterm-256color` and `vt100`, and for `tmux-256color` and `screen-256color`, which FileManager tests in (§10, question 10). Terminal.app, iTerm2 and the VTE, Konsole, kitty, Alacritty, WezTerm and foot terminals report `xterm-256color` and use its row, over SSH as locally.
 - **MK-14 (M).** Without a keyboard protocol, `manyui-tui` shall not receive Alt shortcuts. A terminal sends Alt+X as Escape followed by X, which cannot be told from Escape pressed just before X, and Escape is Cancel or Back on every screen (MUI-022, MUI-052). A lost Escape, or an Escape read as a shortcut, is worse than a hidden hint (§10, question 3).
 - **MK-15 (S).** Where the terminal supports the kitty keyboard protocol, `manyui-tui` should ask for its disambiguation mode (crossterm's `PushKeyboardEnhancementFlags` with `DISAMBIGUATE_ESCAPE_CODES`) after querying for it, and then receive every shortcut of the vocabulary but the reserved ones. It shall pop the mode on exit, on panic, on suspend and before a private view, as it restores the rest of the terminal (MUI-018 amendment). A terminal that does not answer the query stays in legacy mode.
-- **MK-16 (M).** `manyui-desktop` shall decode F1 to F12, Delete, Insert, digits and letters with any of Control, Alt and Shift, and match them against the screen's shortcuts, before letters reach the application as `Key::Letter`. Control+C and Control+Q shall stay Interrupt, checked first. A key with Super, or one matching no shortcut of the screen, shall still be dropped. Keys the compositor keeps (Alt+Tab, Alt+F4, Super) never arrive and need no rule. `manyui-kms` shall decode the same keys from xkb, and Ctrl+Alt+F1 to F12 stay the console's. `webterminal` and `web` shall call `preventDefault` only on a key that matches a declared shortcut of the screen shown, and treat as not receivable the keys a browser keeps (in Chromium, Ctrl+W, Ctrl+T and Ctrl+N).
+- **MK-15a (M).** The query of MK-15 shall fail cleanly. `manyui-tui` shall send the kitty query followed by a primary device attributes request (`CSI c`), wait for the answers at most 200 ms (proposed), and push the flags only if the kitty answer came before the device attributes answer. With no answer, a partial or malformed one, or the device attributes answer alone, it shall stay in legacy mode with MK-13's table, push nothing, and leave no byte of the answers in the input. tmux and screen pass the protocol through only in part, so the tests cover `tmux-256color`, `screen-256color` and a terminal that never answers (FileManager's review, 2026-12-26).
+- **MK-16 (M).** `manyui-desktop` shall decode F1 to F12, Delete, Insert, digits and letters with any of Control, Alt and Shift, and match them against the screen's shortcuts and standard commands (SC-05), before letters reach the application as `Key::Letter`. Control+Q shall stay Interrupt, checked first. Control+C shall stay Interrupt, checked first, except on a screen that declares Copy (SC-06). A key with Super, or one matching no shortcut of the screen, shall still be dropped. Keys the compositor keeps (Alt+Tab, Alt+F4, Super) never arrive and need no rule. `manyui-kms` shall decode the same keys from xkb, and Ctrl+Alt+F1 to F12 stay the console's. `webterminal` and `web` shall call `preventDefault` only on a key that matches a declared shortcut of the screen shown, and treat as not receivable the keys a browser keeps (in Chromium, Ctrl+W, Ctrl+T and Ctrl+N).
 
 ## 5. Text entries
 
-- **MK-17 (M).** While a text entry or text area has the focus, IA-14 applies: only shortcuts with Primary or Alt act. Delete, Insert, Backspace, letters and digits alone are the entry's. Function keys alone should also act there, since no editing key uses them (§10, question 4).
+- **MK-17 (M).** While a text entry or text area has the focus, IA-14 applies: only shortcuts with Primary or Alt act. Delete, Insert, Backspace, letters and digits alone are the entry's. Function keys alone shall also act there, since no editing key uses them, with two limits: never while an input method composes (MUI-022), and never in a document holding a `SecretEntry`, which MK-05 already rules out (Installer's review, 2026-12-26).
 - **MK-18 (M).** Primary with C, V, X, A or Z (IA-11), with Y, Shift+Z, Delete or Backspace (MK-10), and the arrows, Home and End with any modifier (IA-11) stay the entry's, so that a later stage can add word moves and a selection (MUI-059) without moving any shortcut.
 
 ## 6. Hints and assistive technology
@@ -102,13 +106,13 @@ The menu is MUI-061's (IA-20 to IA-29). These requirements say what it holds, wh
 
 **What it holds**
 
-- **CM-01 (M).** A menu's entries shall be the commands the document declares for the widget and the item (IA-01, IA-02), in the host's order, and nothing else. No renderer adds an entry of its own (copy, open with, properties), a URL, or an entry built from untrusted text (IA-05, MUI-043).
+- **CM-01 (M).** A menu's entries shall be the commands the document declares for the widget and the item (IA-01, IA-02), in the host's order, and the standard commands it declares for the widget (SC-11), and nothing else. No renderer adds an entry of its own (copy, open with, properties), a URL, or an entry built from untrusted text (IA-05, MUI-043).
 - **CM-02 (M).** Choosing an entry shall give a `CommandIntent`, checked by `Document::check_command_intent` against the document drawn (IA-03), and executed by nothing (MUI-004). A destructive entry is confirmed by the host on its own screen (IA-04); the menu never confirms.
 
 **Opening**
 
 - **CM-03 (M).** The menu shall open on a secondary click, Ctrl+click on macOS, a long press on touch, Shift+F10 and the Menu key (IA-20, IA-21), and on AccessKit's `ShowContextMenu` (MK-23). In `manyui-tui`, F10 alone shall also open it, since a Linux virtual console may not report Shift+F10, and the Menu key arrives only through a keyboard protocol (§10, question 1). No printable key opens it (IA-21).
-- **CM-04 (M).** The menu shall name its target, and the intent shall carry it. `CommandIntent`'s `item` becomes `target: CommandTarget`, either `Item(id)`, or `Selection { count }` once MUI-069 (multi-selection) exists; until then, only `Item`. The menu's title shall state the target in words: the row's label (its first column), or the host's count of selected rows from `Labels` ("3 selected"). A label cut in the title is shown whole below it, as a cut focused row is (MUI-031).
+- **CM-04 (M).** The menu shall name its target, and the intent shall carry it. `CommandIntent`'s `item` becomes `target: CommandTarget`, either `Item(id)`, `Selection { count, generation }` once MUI-069 (multi-selection) exists (its MS-25, with the host's selection generation), or `Widget`, the widget as a whole, only for the standard commands that name no row (SC-03); until MUI-069, `Item` and `Widget`. The menu's title shall state the target in words: the row's label (its first column), or the host's count of selected rows from `Labels` ("3 selected"). A label cut in the title is shown whole below it, as a cut focused row is (MUI-031).
 - **CM-05 (M).** When the menu key or a shortcut is pressed on a focused row that is not drawn whole in view, the renderer shall first scroll the row into view, open nothing, and act on the next press, as for Enter (MUI-029, KG-08a). A pointer names the row under it in the frame drawn (MUI-029), and also focuses it (IA-20).
 - **CM-06 (M).** A widget with no command for the target, or a row with no applicable command, shall open no menu. The key does nothing, and on the web the browser's own menu stays (IA-26).
 
@@ -121,6 +125,7 @@ The menu is MUI-061's (IA-20 to IA-29). These requirements say what it holds, wh
 - **CM-11 (M).** Escape shall close the menu and give no intent. It shall never also cancel the screen or go back: one Escape leaves one level. A click outside the menu closes it and does nothing else. Ctrl+C stays Interrupt and closes the menu.
 - **CM-12 (M).** When the menu closes, the focus shall return to the row it was opened on, if the current revision still holds it, or else follow MUI-027's rule. Keyboard focus and assistive technology's focus return together, and on the web the focus goes back to the row's element (IA-28).
 - **CM-13 (M).** If a revision arrives while the menu is open, then the menu shall stay open only if the new revision still holds its target, and gives the same entries with the same IDs, labels, enabled states, destructive marks, applicability and target count. An entry chosen then is sent on the new revision. Otherwise the menu shall close, CM-12 applies, and the renderer says why in words (`Labels::menu_closed`), once, to assistive technology too. An entry is never relabelled or re-enabled under the pointer.
+- **CM-13a (M).** After a revision, a menu kept open by CM-13 shall let an entry act only once a frame of the new revision showing the menu has been presented: CM-10 applied to revisions. A choice made on the previous revision's frame, before that frame, gives no intent and is not replayed. With this rule, CM-13 meets MUI-027 (Installer's review, 2026-12-26).
 - **CM-14 (M).** There shall be one menu at a time, with no submenu, and at most 32 entries (IA-01). Submenus are **W**.
 
 **Drawing**
@@ -132,51 +137,110 @@ The menu is MUI-061's (IA-20 to IA-29). These requirements say what it holds, wh
 - **CM-19 (M).** Line mode keeps MUI-061's two steps (IA-22): the row's number, then its numbered commands, with 0 for back. Shortcuts are not shown there.
 - **CM-20 (S).** On KMS, a pointer's secondary click should open the menu as on the desktop, only on a document that declares commands. Installer's screens declare none, so nothing changes for them.
 
+## 7a. Standard commands
+
+FileManager's blocker (relayed by Installer, who endorses this answer): IA-11 reserves Primary with C, V, X, A and Z everywhere, MK-16 keeps Ctrl+C as Interrupt on the desktop, and Alt+Left, Alt+Right, Cmd+[ and Cmd+] fall under "the arrows with any modifier" or outside the vocabulary. A file manager needs copy, cut, paste, select all, undo, back and forward on exactly those keys. Documents still never bind reserved keys: a document declares that a screen supports a ManyUI standard command, and the renderer owns its keys on each platform.
+
+```rust
+#[non_exhaustive]
+enum StandardCommand { Copy, Cut, Paste, SelectAll, Undo, Back, Forward }
+
+struct StandardDecl { command: StandardCommand, enabled: bool, shortcut: Option<Shortcut> }
+
+// A document mark by widget ID (a Tree, Table or Tiles), absent when none:
+Document::with_standard_commands(widget, Vec<StandardDecl>)
+```
+
+- **SC-01 (M).** A host shall be able to declare, as a document mark by widget ID, which standard commands a `Tree`, `Table` or `Tiles` widget supports, each once (`standard.duplicate`) and enabled or not, so that no existing struct gains a field and a document without the mark keeps its construction, equality, `Debug`, screen ID, JSON and every output byte-identical (CR-01, CR-07). `SelectAll` shall be declared only on a multiselectable widget (MUI-069, `standard.select-all`).
+- **SC-02 (M).** Standard commands shall never be available in a private view or in a document holding a `SecretEntry`: the core refuses them as it refuses shortcuts and item commands (MK-04, MK-05a), and the decoders of MK-06 never map their keys there.
+- **SC-03 (M).** A standard command shall be a checked intent like any other (MUI-004), checked by the core against the document drawn and refused when it is not declared or not enabled (`StandardNotDeclared`):
+  - Copy and Cut give a `CommandIntent` with `command: CommandName::Standard(..)` and the target a menu key would name (CM-04, MUI-069 MS-26): the selection, or else the focused row;
+  - Paste and Undo give a `CommandIntent` with the target `Widget`; the host knows where it pastes and what it undoes;
+  - SelectAll gives MUI-069's `SelectionChange::All`, so Ctrl+A has one meaning in a multiselectable widget (MS-16);
+  - Back reuses `ItemAction::Back`, which tiles already give for leaving a level: on a widget that declares Back, the renderer gives `ItemAction::Back` for that widget, and the core accepts it there. Forward is a new `ItemAction::Forward`, accepted only where Forward is declared.
+
+  `CommandIntent.command` becomes `CommandName`, either `Host(id)` (MUI-061's command ID) or `Standard(StandardCommand)`.
+- **SC-04 (M).** A renderer shall never perform a standard command: it never reads or writes a clipboard, selects text or keeps a history for it. Copying files, the system file clipboard (`text/uri-list`) and an undo history are the host's (SC-13).
+- **SC-05 (M).** The renderer shall own the keys of a declared standard command, by platform:
+
+  | Command | Linux, Windows | macOS | Also |
+  |---|---|---|---|
+  | Copy, Cut, Paste | Ctrl+C, Ctrl+X, Ctrl+V | Cmd+C, Cmd+X, Cmd+V | |
+  | SelectAll, Undo | Ctrl+A, Ctrl+Z | Cmd+A, Cmd+Z | |
+  | Back, Forward | Alt+Left, Alt+Right | Cmd+[, Cmd+] | the mouse's Back and Forward buttons |
+
+  `manyui-desktop` and `web` follow the table; `web` calls `preventDefault` only for a declared standard command of the screen shown (MK-16). `manyui-kms` follows it except Ctrl+C (SC-07), and leaves Alt+Left and Alt+Right to the console, since the Linux keymap switches consoles on them (MK-10); Back and Forward come there from the mouse's buttons and the menu. `manyui-tui` follows it except Ctrl+C (SC-07), and receives Ctrl+X, Ctrl+V, Ctrl+A and Ctrl+Z without a keyboard protocol, Alt+Left and Alt+Right only where MK-13 and MK-15 say it receives a modified arrow. A key a renderer cannot receive has no hint there (MK-12).
+- **SC-06 (M).** On a screen that declares Copy, `manyui-desktop` and `web` shall never treat Ctrl+C (Cmd+C) as Interrupt: it gives Copy while the focus is on the widget that declares it, the entry's own copy in a text entry (SC-09), and nothing elsewhere, so that a key meant as Copy never quits because the focus moved. Ctrl+Q and closing the window shall stay Interrupt on every screen.
+- **SC-07 (M).** In `manyui-kms`, `manyui-tui` and `webterminal`, Ctrl+C shall stay Interrupt whatever the document declares, checked first and never held (MK-03, MUI-022). Installer's KMS gui depends on that stop key. There, Copy is reached from the menu (CM-15, CM-18) and from a shortcut the host may give it in `StandardDecl` from MK-07's vocabulary, outside IA-11 and MK-10 and receivable there (MK-12), such as Primary+Insert where the terminal reports it (MK-13).
+- **SC-08 (M).** Each of `manyui-tui` and `manyui-kms` shall have a test that, on a screen declaring an enabled Copy with the focus on its widget, Ctrl+C gives Interrupt and no `CommandIntent`, on the presented frame as with edits in flight; `webterminal` is covered through `manyui-tui`. `manyui-desktop` shall have a test that Ctrl+Q and closing the window give Interrupt on such a screen.
+- **SC-09 (M).** While a text entry or text area has the focus, the entry's own editing keys shall win (MK-18): Primary with C, X, V, A or Z, and Alt or Cmd with the arrows or brackets, edit the entry and give no standard command. The mouse's Back and Forward buttons edit nothing and act whatever has the focus, but never while an input method composes.
+- **SC-10 (M).** A standard command's key shall follow MK-03 and IA-15: an intent only on the presented frame and the drawn focus, never on auto-repeat, held while edits are in flight, and on a focused row not drawn whole, first a reveal (CM-05). Copy or Cut on a selection follows MUI-069's MS-39.
+- **SC-11 (M).** Declared Copy, Cut and Paste shall be entries of the widget's menu, before the host's commands with a separator between them, labelled from `Labels` (`Labels::standard(StandardCommand)`) with the platform's hint (MK-19, MK-21), and disabled where not enabled (CM-07). SelectAll, Undo, Back and Forward are not row entries: a host that declares them shall also offer them as actions or commands (MUI-069 MS-28), so that every renderer, line mode included, reaches them without their keys (IA-16).
+- **SC-12 (M).** In line mode, the two steps of IA-22 shall list a row's Copy, Cut and Paste with its other commands, numbered the same way.
+- **SC-13 (W).** This time: drag and drop of items, the system file clipboard (`text/uri-list`), and any clipboard held by a renderer. FileManager has not asked yet; they are future work, after this draft's stages (§9).
+
+**FileManager's shortcuts** (informative, its answer to §10, question 7). All are within MK-07's vocabulary, with MK-07a and MK-07b for the last ones:
+
+- F2 rename; Delete move to the trash; Shift+Delete delete permanently;
+- F5 and Primary+R reload (two keys for one command: IA-10 gives a command one shortcut, so FileManager chooses one, or declares two commands);
+- Primary+L location; Primary+F search; Primary+Shift+N new folder;
+- Primary+1 to Primary+4 view modes, which `manyui-tui` does not receive without a keyboard protocol (MK-13), and that is acceptable to FileManager;
+- later: Primary+T and Primary+W tabs (kept by browsers, MK-16), F3 split view, F4 terminal;
+- outside today's vocabulary: Primary+Shift+. and Alt+. show hidden files (MK-07a), Primary+plus and Primary+minus zoom (MK-07b);
+- Primary+I (Get Info) is refused by MK-10 as drafted (§10, question 2).
+
 ## 8. Changes to MUI-061
 
 | MUI-061 | Change |
 |---|---|
-| IA-03 | `CommandIntent.item` becomes `target: CommandTarget` (CM-04). |
-| IA-11 | Extended by MK-10. |
+| IA-01 | A document holding a `SecretEntry` declares no item command (MK-05a). |
+| IA-03 | `CommandIntent.item` becomes `target: CommandTarget` (CM-04), and `command` becomes `CommandName`, a host ID or a standard command (SC-03). |
+| IA-11 | Extended by MK-10. Primary with C, V, X, A and Z stays refused as a shortcut, and is given by the renderer to declared standard commands only (§7a, SC-05). |
 | IA-16 | Made precise by MK-12 to MK-16: what each renderer receives. |
 | IA-21 | F10 alone also opens the menu in `manyui-tui` (CM-03). |
 | IA-20, IA-23 | Completed by CM-05 to CM-17: reveal, disabled entries, keys, focus return, revisions. |
 | Shortcut model | Refused in private views and with secret entries (MK-04, MK-05). |
+| Item commands and menus | Refused with secret entries too (MK-05a): a secret screen has no menu. |
+| Interrupt | On the desktop and the web, Ctrl+C is Copy on a screen declaring Copy (SC-06); on KMS and in the TUI it stays Interrupt (SC-07). Ctrl+Q stays Interrupt. |
 
-**JSON.** As MUI-061: `item_commands` and `shortcuts`, absent when empty. The `command` event of `manyui-intent/1` carries `"target": {"item": "id"}`, or `{"selection": {"count": 3}}` once MUI-069 exists. A shortcut is `{"key": "f2"}` or `{"key": "r", "primary": true}`; `key` is a lower-case letter, a digit, `f1` to `f12`, `delete` or `insert`.
+**JSON.** As MUI-061: `item_commands` and `shortcuts`, absent when empty. The `command` event of `manyui-intent/1` carries `"target": {"item": "id"}`, `"widget"`, or `{"selection": {"count": 3, "generation": 17}}` once MUI-069 exists, and `"command": "rename"` for a host command or `"command": {"standard": "copy"}`. Standard commands are a top-level `standard_commands` object by widget ID, absent when empty: `{"files": [{"command": "copy", "enabled": true}]}`, with `shortcut` only when given. A shortcut is `{"key": "f2"}` or `{"key": "r", "primary": true}`; `key` is a lower-case letter, a digit, `f1` to `f12`, `delete` or `insert`.
 
 ## 9. Order
 
 Each step on its own branch, with Installer's review for `manyui-core`, `manyui-json` and `manyui-tui`, and FileManager's check on its screens.
 
 1. **Specification**: this draft, the owner's go, Installer's and FileManager's reviews.
-2. **Core and JSON**: MUI-061's model with `CommandTarget`, the refusals of MK-04, MK-05, MK-08 and MK-10, and `check_command_intent`. Documents without commands encode byte-identically (CR-01).
-3. **TUI**: legacy decoding and `receivable` (MK-12 to MK-14), the menu overlay (CM-15 to CM-17), the private view and secret entry tests (MK-06), then the kitty protocol (MK-15). `webterminal` follows through `manyui-tui`.
+2. **Core and JSON**: MUI-061's model with `CommandTarget` and `CommandName`, the refusals of MK-04, MK-05, MK-05a, MK-08 and MK-10, the standard commands' marks and checks (SC-01 to SC-03), and `check_command_intent`. Documents without commands encode byte-identically (CR-01).
+3. **TUI**: legacy decoding and `receivable` (MK-12 to MK-14), the menu overlay (CM-15 to CM-17), the private view and secret entry tests (MK-06), the Ctrl+C test (SC-08), then the kitty protocol and its query's fallback (MK-15, MK-15a). `webterminal` follows through `manyui-tui`.
 4. **Raster**: the menu's drawing and its goldens (CM-18).
-5. **Desktop**: key decoding (MK-16), secondary click, AccessKit (MK-21 to MK-23), the atspi-probe and Orca check (MK-22). Then KMS (CM-20).
+5. **Desktop**: key decoding (MK-16) and standard commands (SC-05, SC-06, SC-08), secondary click, AccessKit (MK-21 to MK-23), the atspi-probe and Orca check (MK-22). Then KMS (CM-20).
 6. **Web**: `preventDefault`, `aria-keyshortcuts`, the menu (IA-26 to IA-29).
-7. **FileManager** declares its commands and shortcuts (rename on F2, move to the trash on Delete, and others) and drops its own key handling.
+7. **FileManager** declares its commands, shortcuts and standard commands (rename on F2, move to the trash on Delete, copy and paste, back and forward, and the others of §7a) and drops its own key handling.
+
+**Later** (SC-13): drag and drop, and the system file clipboard (`text/uri-list`).
 
 ## 10. Questions
 
 **For the owner**
 
 1. Should `manyui-tui` open the menu with F10 alone, reserved for that (CM-03, MK-10), given that Shift+F10 may not reach it on a Linux virtual console and the Menu key needs a keyboard protocol?
-2. Should Ctrl+I, Ctrl+M, Ctrl+H and Ctrl+J be refused everywhere (MK-10, as drafted), or accepted and hidden only where they cannot be received (MK-12)? Refusing keeps one rule for all renderers; accepting lets the desktop offer Ctrl+H for hidden files.
+2. Should Ctrl+I, Ctrl+M, Ctrl+H and Ctrl+J be refused everywhere (MK-10, as drafted), or accepted and hidden only where they cannot be received (MK-12)? Refusing keeps one rule for all renderers; accepting lets the desktop offer Ctrl+H for hidden files. *FileManager prefers "accept, and hide where not receivable" (2026-12-26): it would allow Primary+I (Get Info) and Ctrl+H (hidden files). Left to the owner.*
+3. Standard commands (§7a, endorsed by Installer), or reserving Primary with C, V, X, A and Z only inside text entries? Standard commands keep every reserved key out of documents and give the renderer the platform's keys; reserving only inside entries would let documents bind those keys themselves elsewhere.
+4. May a row on the desktop declare Space as its preview command (Quick Look, FileManager's question)? Space is reserved by IA-11 and conflicts with: the gate's printable page key (MUI-022); IC-26 of the control instruments draft, where Space presses a focused control; MUI-069's MS-13, where Space selects or deselects the focused row of a multiselectable widget; and IA-13's bare-key shortcuts, which never take a key the gate reserves.
 
 **For Installer**
 
-3. Is it right that Alt shortcuts are not received by `manyui-tui` without a keyboard protocol (MK-14), rather than decoded, as crossterm does, from an Escape and a key that arrive in the same read?
-4. May function keys alone act while a text entry has the focus (MK-17)?
-5. Are MK-04 to MK-06 enough for your constraint on private views and secret entries, or should a document holding a `SecretEntry` also refuse item commands, and so menus?
-6. Does keeping a menu open across revisions with the same entries (CM-13) meet MUI-027, or should every revision close it?
+3. ~~Is it right that Alt shortcuts are not received by `manyui-tui` without a keyboard protocol (MK-14), rather than decoded, as crossterm does, from an Escape and a key that arrive in the same read?~~ Answered by Installer (2026-12-26): yes, MK-14 stands as drafted; a lost or misread Escape (Cancel or Back) is worse than a hidden hint.
+4. ~~May function keys alone act while a text entry has the focus (MK-17)?~~ Answered by Installer (2026-12-26): yes, never during an input method's composition and never with a `SecretEntry` (MK-05). Written into MK-17.
+5. ~~Are MK-04 to MK-06 enough for your constraint on private views and secret entries, or should a document holding a `SecretEntry` also refuse item commands, and so menus?~~ Answered by Installer (2026-12-26): not enough; such a document also refuses item commands and menus (MK-05a, `command.secret-entry`), and §8 says so.
+6. ~~Does keeping a menu open across revisions with the same entries (CM-13) meet MUI-027, or should every revision close it?~~ Answered by Installer (2026-12-26): it does, with CM-10 applied to revisions (CM-13a).
 
 **For FileManager**
 
-7. Which shortcuts do you need, beyond F2 and Delete, and does any fall in MK-10's reserved keys or outside the vocabulary of MK-07 (punctuation such as Ctrl+`.`)?
-8. For non-Latin layouts, is matching the US position (MK-09) what your users expect?
-9. Is a menu titled by its target (CM-04) and without submenus (CM-14) enough for your rows?
-10. Which terminals must your TUI support, so that MK-13's table and the kitty protocol (MK-15) are tested on them?
+7. ~~Which shortcuts do you need, beyond F2 and Delete, and does any fall in MK-10's reserved keys or outside the vocabulary of MK-07 (punctuation such as Ctrl+`.`)?~~ Answered by FileManager (2026-12-26): listed at the end of §7a. Copy, paste, select all, undo, back and forward fell on reserved keys, hence the standard commands (§7a); Primary+I is reserved (question 2); `.`, `+` and `-` are added by MK-07a and MK-07b.
+8. ~~For non-Latin layouts, is matching the US position (MK-09) what your users expect?~~ Answered by FileManager (2026-12-26): yes.
+9. ~~Is a menu titled by its target (CM-04) and without submenus (CM-14) enough for your rows?~~ Answered by FileManager (2026-12-26): yes, for a first cut. "Open with" may later need a submenu or a screen of its own.
+10. ~~Which terminals must your TUI support, so that MK-13's table and the kitty protocol (MK-15) are tested on them?~~ Answered by FileManager (2026-12-26): the Linux console; `xterm-256color` terminals (VTE and GNOME Terminal, Konsole, kitty, Alacritty, WezTerm, foot); tmux and screen (`tmux-256color`, `screen-256color`); Terminal.app and iTerm2; all over SSH too. Folded into MK-13, and MK-15a for the query's fallback through tmux and screen.
 
 ## 11. References
 
@@ -188,3 +252,4 @@ Each step on its own branch, with Installer's review for `manyui-core`, `manyui-
 ## 12. Review history
 
 1. **Draft** (2026-12-26): MK-01 to MK-24 and CM-01 to CM-20, for the owner's go and the reviews of Installer and FileManager.
+2. **Installer's review and FileManager's answers** (2026-12-26). Installer: MK-14 confirmed; MK-17 lets function keys act in a text entry, outside composition and secret entries; MK-05a refuses item commands and menus with a `SecretEntry`, and §8 says so; CM-13a applies CM-10 to revisions. FileManager, with Installer's endorsement: standard commands (§7a, SC-01 to SC-13), with Ctrl+C kept as Interrupt on KMS and in the TUI (SC-07, SC-08); its shortcuts listed in §7a; MK-07a and MK-07b for `.`, `+` and `-`; MK-13's terminals and MK-15a's query fallback; CM-04's target gains MUI-069's selection generation and `Widget`; two questions for the owner (questions 3 and 4) and FileManager's preference under question 2. Installer uses none of `Table`, `Align` or `Shortcut` in its projection, so nothing here breaks it.
