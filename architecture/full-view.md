@@ -47,10 +47,12 @@ Document::requires_full_view(&self) -> bool
 
 - **FV-04 (M).** `manyui-core` shall refuse a document that has both the mark and a region mark (MUI-070), with `region.full-view`. A full-view screen is never split into regions, collapsed or shown one region at a time. MUI-070's LR-15a refers to this requirement.
 - **FV-05 (M).** `manyui-core` shall refuse a full-view document holding a `Tree` or `Table` whose window holds fewer rows than its `total` (MUI-026), with `full-view.window`, since rows outside the window cannot be seen. A collection that holds all its rows is allowed.
+- **FV-05a (M).** `manyui-core` shall refuse a full-view document holding a `Pager` widget, with `full-view.pager`. Each page seen whole is not the same guarantee: when a decision covers a whole list, as an erase confirmation covers every disk and partition it will erase, a person who answers on page 1 has not seen page 2. A host with a list too long for one screen shall split the decision instead, for example one full-view confirmation per target.
 
 ## 3. Renderers
 
 - **FV-06 (M).** When a document is marked full-view, every renderer shall draw all of it at once, or refuse it. It shall never scroll it, page it, collapse part of it, or cut a line silently. The refusal is the renderer's existing too-small error and names no content (MUI-010). While it is refused, the front end shall forward only Cancel, as for every refused screen (MUI-018), so that the screen is never answered unseen.
+- **FV-06a (M).** Where a front end falls back to another renderer after a refusal (as the KMS front end falls back from raster to cells, kms-graphical-renderer §10, decision 2), it shall give the fallback the same document, mark included. The fallback shall draw it whole or refuse it, never page it, so that a fallback path is never where the mark is lost.
 - **FV-07 (M).** In `manyui-tui`, every entry point that draws a document shall draw a full-view document as `render_document_complete` does: `DocumentController::render` and `render_with`, and the `render_document_paged*` functions, with no offset, returning `RenderError::ContentDoesNotFit` before anything is drawn when it does not fit. Scroll and page keys then change nothing. A host that calls `render_document_complete` today keeps the same output. Since `webterminal` and `manyui-cells` draw through `DocumentController` (MUI-035), they follow with no code of their own.
 - **FV-08 (M).** `manyui-cli` shall print a full-view document whole, in one output, as it prints every document today. A line front end shall not pass it to a pager or stop at a `--More--` prompt, and shall take the fact from `Document::requires_full_view()`, never from a list of its own.
 - **FV-09 (M).** `manyui-raster` shall never scroll a full-view document: no scroll offset, and no scroll to follow the focus. When the document does not fit the canvas at its scale, it shall refuse it with `DrawError::TooSmall` before any pixel changes, and check again on every resize or change of scale, so that the screen is drawn once it fits.
@@ -60,7 +62,7 @@ Document::requires_full_view(&self) -> bool
 
 ## 4. Tests and migration
 
-- **FV-13 (M).** Each renderer shall have a test with a full-view document that fits exactly, drawn whole; the same document one line longer, refused with nothing drawn; and the same document without the mark, paged or scrolled exactly as today. `manyui-tui` covers each entry point of FV-07, and `manyui-cells` checks that the target is unchanged after the refusal.
+- **FV-13 (M).** Each renderer shall have a test with a full-view document that fits exactly, drawn whole; the same document one line longer, refused with nothing drawn; and the same document without the mark, paged or scrolled exactly as today. `manyui-tui` covers each entry point of FV-07, and `manyui-cells` checks that the target is unchanged after the refusal. The hint and footer lines are part of "all of it": each renderer shall also test a full-view document whose body fits but whose footer does not, refused rather than drawn with its footer cut, since the hints are how a person knows that Escape goes back.
 - **FV-14 (S).** Installer should set the mark in its own projection and drop its metadata path (`requires_full_view` beside the document), in a normal version bump. Until then, both say the same.
 - **FV-15 (W).** A full-view mark on a part of a document (one group, one region), this time. The mark is for the whole screen.
 
@@ -85,8 +87,8 @@ Each step on its own branch, with Installer's review for `manyui-core`, `manyui-
 
 **For Installer**
 
-2. Is refusing a windowed collection on a full-view screen (FV-05) right, or do your full-view screens never hold a tree or table?
-3. A `Pager` widget (a host-driven page of a long list) on a full-view screen would show only one of the host's pages. Should the core refuse it there too, or is a pager there the host's choice, each of its pages being seen whole?
+2. ~~Is refusing a windowed collection on a full-view screen (FV-05) right?~~ Answered by Installer (2026-12-26): yes. Its full-view screens hold no tree or table today, and rows outside the window are unseen rows.
+3. ~~Should the core refuse a `Pager` on a full-view screen?~~ Answered by Installer (2026-12-26): yes, refused (FV-05a). A host splits the decision instead.
 
 ## 7. References
 
@@ -99,3 +101,4 @@ Each step on its own branch, with Installer's review for `manyui-core`, `manyui-
 ## 8. Review history
 
 1. **Draft** (2026-12-26): FV-01 to FV-15, at Installer's request.
+2. **Installer's review** (2026-12-26): OK for the owner's go. FV-05 confirmed; adds FV-05a (no `Pager`), FV-06a (fallback renderers keep the mark) and the footer test in FV-13. Checked FV-02, FV-03, FV-04, FV-07 and FV-12.
