@@ -5,7 +5,7 @@ SPDX-License-Identifier: MIT
 
 # Full-view documents (MUI-072, draft)
 
-Status: **Draft, awaiting owner go and review (Installer)**. Not approved, not implemented. Requirements FV-01 to FV-15. Drafted on 2026-12-26 at Installer's request, relayed by the coordinator.
+Status: **approved draft (the owner, 2026-12-26)**, reviewed by Installer. Not implemented. Requirements FV-01 to FV-15. Drafted on 2026-12-26 at Installer's request, relayed by the coordinator.
 
 Requirements use EARS. Priorities use MoSCoW: **M** must, **S** should, **C** could, **W** won't (this time).
 
@@ -83,7 +83,7 @@ Each step on its own branch, with Installer's review for `manyui-core`, `manyui-
 
 **For the owner**
 
-1. Go for this draft?
+1. ~~Go for this draft?~~ Given by the owner (2026-12-26).
 
 **For Installer**
 

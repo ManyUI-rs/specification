@@ -5,7 +5,7 @@ SPDX-License-Identifier: MIT
 
 # Multi-selection in collections (MUI-069, draft)
 
-Status: **Draft, reviewed by Installer and FileManager; the owner decided questions 2 and 3 (2026-12-26), awaiting the owner's go**. Not approved, not implemented. Requirements MS-01 to MS-40, with MS-07a and MS-32a. Drafted at the owner's request (2026-12-26) for FileManager, relayed by Installer. It pairs with MUI-068 (modified keys and row context menus), drafted the same day on its own branch, and with MUI-061 (item commands, [desktop adopter §2.4](desktop-adopter.md)).
+Status: **approved draft (the owner, 2026-12-26)**, reviewed by Installer and FileManager; the owner decided questions 2 and 3. Not implemented. Requirements MS-01 to MS-40, with MS-07a and MS-32a. Drafted at the owner's request (2026-12-26) for FileManager, relayed by Installer. It pairs with MUI-068 (modified keys and row context menus), drafted the same day on its own branch, and with MUI-061 (item commands, [desktop adopter §2.4](desktop-adopter.md)).
 
 Requirements use EARS. Priorities use MoSCoW: **M** must, **S** should, **C** could, **W** won't (this time).
 

@@ -5,7 +5,7 @@ SPDX-License-Identifier: MIT
 
 # Row icons, thumbnails and grid views (MUI-071, draft)
 
-Status: **Draft, reviewed by Installer and FileManager (2026-12-26), awaiting the owner's go.** Not approved, not implemented. Requirements GV-01 to GV-40, with GV-11a. DesktopApp (`manyui-desktop`, accessibility), KmsConsole (`manyui-raster` on KMS) and ClusterConsole (`web`) are asked for their remarks too.
+Status: **approved draft (the owner, 2026-12-26)**, reviewed by Installer and FileManager. Not implemented. Requirements GV-01 to GV-40, with GV-11a. DesktopApp (`manyui-desktop`, accessibility), KmsConsole (`manyui-raster` on KMS) and ClusterConsole (`web`) are asked for their remarks too.
 
 Requirements use EARS. Priorities use MoSCoW: **M** must, **S** should, **C** could, **W** won't (this time).
 

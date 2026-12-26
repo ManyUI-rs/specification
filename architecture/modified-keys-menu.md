@@ -5,7 +5,7 @@ SPDX-License-Identifier: MIT
 
 # Modified keys and row context menus (MUI-068, draft)
 
-Status: **Draft, reviewed by Installer and FileManager; the owner decided its open questions (2026-12-26), awaiting the owner's go**. Not approved, not implemented. Requirements MK-01 to MK-24 (with MK-05a, MK-07a, MK-07b and MK-15a), CM-01 to CM-20 (with CM-13a), and SC-01 to SC-14. Drafted at the owner's request (2026-12-26) for FileManager, relayed by Installer. DesktopApp's look at `manyui-desktop` and AccessKit is welcome but not required.
+Status: **approved draft (the owner, 2026-12-26)**, reviewed by Installer and FileManager; the owner decided its open questions. Not implemented. Requirements MK-01 to MK-24 (with MK-05a, MK-07a, MK-07b and MK-15a), CM-01 to CM-20 (with CM-13a), and SC-01 to SC-14. Drafted at the owner's request (2026-12-26) for FileManager, relayed by Installer. DesktopApp's look at `manyui-desktop` and AccessKit is welcome but not required.
 
 This draft builds on MUI-061 ([desktop adopter §2.4](desktop-adopter.md), approved draft, not implemented): it keeps MUI-061's model (`ItemCommand`, `Shortcut`, `CommandIntent`) and its requirements IA-01 to IA-29, and adds what FileManager needs and MUI-061 left open. Where it changes an IA requirement, §8 says so.
 
