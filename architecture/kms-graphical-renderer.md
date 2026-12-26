@@ -211,11 +211,11 @@ the owner, 2026-12-20: « on devrait pouvoir tout faire à la souris ». Every s
   - **OK** (`Labels::ok`) on a screen marked `with_ok()` (Enter answers it) that has no action of its own (MUI-051). It does what Enter does: `Select` of the selected option on a question with options, or `RasterOutcome::Confirm` on a screen without choices (text, secret), which the host handles as its Enter;
   - **Retour** (`Labels::back`) on a screen marked `with_back()` (Escape goes back). It does exactly what Escape does.
   They are not choices of the document, so the protocol, the engine and the TUI do not change. No pointer action stops the installation.
-- **Selection is not focus.** On such a screen, the selected option (its radio mark) and the focus are kept apart: arrows move both together in the list; Tab moves the focus to Retour, then OK (list, Retour, OK), and the selection stays; Enter on the list, or OK, acts on the selected option. With the pointer, a click on an option selects it, a double click acts on it, and a click on OK or Retour acts. A click on an action of the document (a button) acts.
+- **Selection is not focus.** On such a screen, the list's cursor (the selected option) and the focus are kept apart: arrows move both together in the list; Tab moves the focus to Retour, then OK (list, Retour, OK), and the cursor stays; Enter on the list, or OK, acts on the cursor. The radio dot marks the cursor only while the list has the focus (6.4, KG-06): while OK or Retour has it, every ring is empty. With the pointer, a click on an option selects it, a double click acts on it, and a click on OK or Retour acts. A click on an action of the document (a button) acts.
 - **Scrolling.** The wheel scrolls the content column; the scrollbar (Stage 2) can be clicked and dragged.
 - **Hover.** None: focus moves only on a press, so the keyboard and the pointer share one focus and never disagree.
 - **The cursor** is drawn by the renderer as a sprite (an arrow, black with a white outline, 2 × the unit), damage-tracked, shown on the first pointer event and hidden after a key.
-- A new screen starts with the focus on the list, never on Retour, so a reflexive Enter cannot go back. While OK or Retour has the focus, a masked field's box loses its focus colour; its caret stays.
+- A new screen starts with the focus on the list, never on Retour, so a reflexive Enter cannot go back. It opens at the top, not scrolled to that focus (6.4, KG-01). While OK or Retour has the focus, a masked field's box loses its focus colour; its caret stays.
 - **The private notice** (MUI-050) has no cursor yet: its acknowledgement can be clicked, but the pointer is not shown there until the private frame draws the cursor too (a follow-up, Installer 2026-12-20).
 - A pointer never enters text, and never into a secret field. Touch: a tap is a click; there are no gestures.
 
@@ -233,6 +233,25 @@ the owner, 2026-12-20: « on devrait pouvoir tout faire à la souris ». Every s
   Stage 2 replaces the rule with an explicit grouping by the projection, for example a `Group` whose id is `actions`, or a small role on `Group` (MUI-04x). That needs Installer's approval.
 - **Key hints.** The hint line is text today. A structured `Widget::Hints(Vec<(key, action)>)` would let the renderer draw key caps without parsing. This is optional; Stage 1 draws the text.
 - **Text entry.** A public `TextEntry { label, value, cursor }` for non-secret fields (host name), specified with the rule that no secret is ever typed into a document (MUI-039, MUI-047).
+
+### 6.4 The first frame of a screen and the radio mark (the owner, 2026-12-26)
+
+Two decisions of the owner, for `manyui-raster` on KMS and on the desktop alike. Before them, a new screen was scrolled at once to its first focus (the first text entry, for example), which could push the heading and the state off the screen; and a list drew a dot in the ring of its cursor even while another zone had the focus, so that the first enabled choice, the cursor by default, read as the current option.
+
+Requirements use EARS. Priorities use MoSCoW: **M** must, **S** should, **C** could, **W** won't (this time).
+
+- **KG-01 (M).** When a new screen is drawn for the first time, the renderer shall lay it out at scroll offset 0, whatever has the focus. The first focus is unchanged: the first tree, table or tiles, else the first enabled text entry, else the list.
+- **KG-02 (M).** When a key moves the focus or acts on it (Tab and Shift+Tab, the keys that move the focus in a list, a tree, a table or tiles, a press on a target), the next frame shall scroll the focus into view. Page, line, Top and Bottom keys that only scroll shall not.
+- **KG-03 (M).** When an edit or a caret move is sent for the focused text entry, the next frame shall scroll that entry into view, so that a person never types into an entry they cannot see.
+- **KG-04 (M).** When the host sets the focus on a screen already drawn (`replace_document_focused`, after its own key), the next frame shall scroll it into view. When it sets the focus of a new screen (`new_focused`, or `replace_document_focused` with another screen ID), KG-01 applies.
+- **KG-05 (M).** When a new revision of the screen on display is drawn, the renderer shall keep the scroll offset, clamped to the new content, and shall scroll only when the revision moves the focused row or tile (MUI-027).
+- **KG-06 (M).** While the list has the focus, the renderer shall draw a dot in the ring of the list's cursor. While another zone has the focus (a text entry, a tree, table or tiles, OK or Back), it shall draw every ring of the list empty. This applies to options and to actions drawn as rows (MUI-051). The row highlight and the focus ring are unchanged.
+- **KG-07 (M).** The accessibility tree shall say what is drawn: a choice drawn as a row shall be `selected` only while the list has the focus and it is the cursor; otherwise no row of the list is selected. Rows of trees and tables and the selected tile keep their own rule.
+- **KG-08 (M).** Activation of a row or a tile shall still need it drawn whole and in view (MUI-029): on a new screen whose focused row is below the fold, a first Enter scrolls to it and acts on nothing.
+- **KG-09 (S).** A product whose screens relied on the first frame being scrolled to the focus should check them, and record its capture goldens again; the renderer's own goldens are reviewed by the owner from their image diffs.
+- **KG-10 (W).** Enter on OK, or in a text entry, on a screen with options still acts on the list's cursor, though that cursor is not marked while OK or the entry has the focus. Changing this is a separate decision.
+
+A private notice (MUI-050) never scrolls, so KG-01 to KG-05 change nothing there.
 
 ## 7. Guarantees and how they are tested
 
@@ -311,3 +330,8 @@ the owner adopted the recommendations:
 2. **Fallback:** per screen. A screen the graphical renderer refuses is drawn with the cells, and the next screen is tried graphically again. A failure to load the font selects the cells for the session.
 3. **Buttons:** at the bottom right of the content column, above the hint bar.
 4. **Pointer:** not on the first media. Keyboard only through Stages 1 and 2; the pointer stays the optional Stage 3. *Replaced on 2026-12-20:* « on devrait pouvoir tout faire à la souris »; the pointer is required (section 6.2, Stage 2b).
+
+## 11. Decisions (the owner, 2026-12-26)
+
+1. **First frame:** a new screen opens at the top; the focus is scrolled into view only once a key moves it or acts on it, typing in a text entry included (6.4, KG-01 to KG-05).
+2. **Radio mark:** the dot marks the list's cursor only while the list has the focus; otherwise every ring is empty, and the accessibility tree selects no row (6.4, KG-06, KG-07).

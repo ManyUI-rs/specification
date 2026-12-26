@@ -14,6 +14,16 @@ The cause: `Choice { id, label, enabled }` does not say whether a choice is an *
 - Only an **action** may be a button. `manyui-raster` draws as buttons the trailing actions, one to three after the last other widget or option, when they are short (each label on one line, at most a quarter of the column wide, the row fits). Otherwise they are list rows too.
 - The difference is stated by the product, never guessed.
 
+### The radio mark (the owner, 2026-12-26)
+
+Options and actions drawn as list rows are radio rows. The list's cursor is the first enabled choice by default, so a dot on it while another zone has the focus read as the current option.
+
+- **CA-01 (M).** While the list has the focus, `manyui-raster` shall draw a dot in the ring of the list's cursor, whether that row is an option or an action drawn as a row.
+- **CA-02 (M).** While a text entry, a tree, table or tiles, OK or Back has the focus, `manyui-raster` shall draw every ring of the list empty, and its accessibility tree shall select no row of the list.
+- **CA-03 (M).** A button (an action drawn as one) shall keep its own rule: filled and ringed while focused, never a radio mark.
+
+The full rule, with the first frame of a screen, is in [the KMS graphical renderer](kms-graphical-renderer.md), section 6.4 (KG-06, KG-07).
+
 ## Model
 
 The mark is document state, like untrusted columns (MUI-046), so that `Choice` keeps its shape and no product's struct literals break:
