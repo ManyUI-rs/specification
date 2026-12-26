@@ -5,7 +5,7 @@ SPDX-License-Identifier: MIT
 
 # Control instruments (MUI-056 stage 2, draft)
 
-Status: **draft for review**, not approved, not implemented. Requirements IC-01 to IC-56. DesktopApp's review and the web adopter's remarks are folded in (2026-12-26, §11); the other reviews are awaited. Reviewers: Installer (`manyui-core`, `manyui-json`, `manyui-tui`), KmsConsole (`manyui-raster` on KMS, input), DesktopApp (`manyui-desktop`, accessibility), ClusterConsole (`web`) and a web adopter (a notes application).
+Status: **draft for review**, not approved, not implemented. Requirements IC-01 to IC-59. DesktopApp's review, the web adopter's remarks and Installer's review are folded in (2026-12-26, §11); KmsConsole's and ClusterConsole's reviews are awaited. Reviewers: Installer (`manyui-core`, `manyui-json`, `manyui-tui`), KmsConsole (`manyui-raster` on KMS, input), DesktopApp (`manyui-desktop`, accessibility), ClusterConsole (`web`) and a web adopter (a notes application).
 
 "Stage 2" here is the controls stage that [instruments](instruments.md) announces in its introduction, §3 (isolation) and §4 (safety). It is not step 2 of that document's order (§7, core and JSON for the display instruments), which is done.
 
@@ -130,7 +130,7 @@ enum ControlValue { Bool(bool), Position(String), Number(f64) }
 - **IC-14 (M).** Every control intent shall be bound to its revision. Unlike text edits (MUI-048 §4), a change is absolute: it names the value asked for. So it never composes, and repeating one does no harm. A switch pressed twice before the answer asks for the same value twice.
 
 **The value the person typed**
-- **IC-15 (M).** `Typed` shall carry the text the person entered in a renderer that has no number parser of its own (raster, TUI). It shall be 1 to 64 bytes, with no control character, line break or bidirectional control. The host parses it in its own locale (a decimal comma or a full stop, a unit, a `value_labels` name). It answers with the new value, or with an `error`. Renderers never parse a number from text, since the locale is the host's, as is the `display` text it parses back.
+- **IC-15 (M).** `Typed` shall carry the text the person entered in a renderer that has no number parser of its own (raster, TUI). It shall be 1 to 64 bytes, with no control character, line break or bidirectional control. The host parses it in the product's locale (a decimal comma or a full stop, a unit, a `value_labels` name). It answers with the new value, or with an `error`. Renderers never parse a number from text, since the locale is the product's, as is the `display` text the host parses back (Installer, 2026-12-26).
 - **IC-16 (M).** The keypad draft, like an input method's composing text (MUI-048 §4), shall be the renderer's. It is drawn and spoken as typed, and never enters the document or an intent until Enter. Escape drops it.
 - **IC-17 (M).** Where the web library parses the number itself (the keypad), the component shall send `Set(Number)`. Before checking it, the component snaps the number to the step grid by the library's own rule (`snap`), since the keypad does not snap. A number outside `min..=max` shall not be sent: the component shows and speaks `Labels::refused` beside the control (IC-32).
 
@@ -143,13 +143,14 @@ enum ControlValue { Bool(bool), Position(String), Number(f64) }
 ```
 
 **The host answers; the control shows the host's value**
-- **IC-19 (M).** The host shall answer every control intent with exactly one new document: a new revision of the same screen (accepted, clamped or refused, even when nothing changed), or the confirmation screen of IC-25. It shall never answer several intents with one revision. Renderers count their intents in flight as for text edits (MUI-048 §4), with the same caveat about other revisions sent in between.
+- **IC-19 (M).** The host shall answer every control intent with exactly one new document: a new revision of the same screen (accepted, clamped or refused, even when nothing changed), or the confirmation screen of IC-25. It shall never answer several intents with one revision. Renderers count their intents in flight as for text edits (MUI-048 §4), with the same caveat about other revisions sent in between. The count is one per screen, shared by text entries and controls: each new revision of the screen counts one off, and the hold ends at zero. Answers are revisions of the whole screen, so a count per widget would let two widgets' answers cross. Coalescing stays per control (IC-21) (Installer, 2026-12-26).
+- **IC-59 (C).** An intent could carry a sequence number that the host echoes in its answer, so that a renderer matches each answer to its intent and the caveat of IC-19 about other revisions sent in between goes away. Not needed for this stage (Installer, 2026-12-26).
 - **IC-20 (M).** A control shall always be drawn from the document: the host's value, lamp and text. No renderer draws a value it asked for and has not yet received. The pressed look while a pointer or key is held is allowed. It is a press, not a value, and it ends at release.
 - **IC-21 (M).** While a control's intent is unanswered, the renderer shall hold:
   - further changes of the same control are coalesced: only the latest is kept, and it is sent on the answer's revision once that is drawn, after being checked again against it. It is dropped if the check fails, or if it equals the host's value;
   - other intents are held as MUI-048 §4 holds them. Cancel and interrupt are never held.
 
-  **(S)** When an intent stays unanswered for more than 200 ms, the control shall be drawn **pending**. The mark is a renderer's (raster: a dashed outline and `Labels::pending`, « en attente »; web: `aria-busy` and a badge; TUI: the suffix ` …` and `Labels::pending` in the hints), with the host's value still drawn. Pending is a draw-time parameter, like composing text, never in the document, so goldens pin it. With an in-process host the answer comes first and nothing flickers.
+  **(S)** When an intent stays unanswered for more than 200 ms, the control shall be drawn **pending**. The mark is a renderer's (raster: a dashed outline and `Labels::pending`, « en attente »; web: `aria-busy` and a badge; TUI: the suffix `Labels::pending_suffix` and `Labels::pending` in the hints), with the host's value still drawn. The TUI's suffix comes from `Labels`, never a literal in the renderer, so the product chooses a mark its console font draws: a literal ` …` (U+2026) depends on the font, and the console profile would transliterate or, under `MissingGlyphs::Escape` (UT-14b), escape what it cannot draw (Installer, 2026-12-26). Pending is a draw-time parameter, like composing text, never in the document, so goldens pin it. With an in-process host the answer comes first and nothing flickers.
 - **IC-22 (M).** A refusal shall be shown by the host's answer. The value stays as it was, and `error` says why. Renderers draw the error under the control with the warning prefix and give it as the control's description. It is spoken once, when it appears or changes. Where the answer leaves the value unchanged with no `error`, speech says `Labels::refused` (MUI-048 §5).
 
 **Rate**
@@ -163,16 +164,17 @@ enum ControlValue { Bool(bool), Position(String), Number(f64) }
 
 **Confirmation**
 - **IC-25 (M).** Where a control has `confirm`, the change shall be a request for confirmation, never the command:
-  - `check_control_intent` returns `Ok(ControlCheck::Confirm)` instead of `Ok(ControlCheck::Direct)`, a `#[must_use]` value, so that a host cannot overlook it;
+  - `check_control_intent` returns `Ok(ControlCheck::Confirm)` instead of `Ok(ControlCheck::Direct)`. `ControlCheck` is a `#[must_use]`, `#[non_exhaustive]` enum, so that a host cannot overlook it and a later check can add a case (Installer, 2026-12-26);
   - the host answers with a confirmation screen, as for destructive actions (MUI-007, MUI-031). It names the control, the equipment and the current and requested values. Back is its first choice, and only its confirm choice is the command;
   - the control keeps the host's value until then;
   - renderers mark a `confirm` control: its description adds `Labels::asks_confirmation`, and the raster draws a small mark that is more than colour;
   - `confirm` shall be refused on a knob (`control.confirm`). A confirmed setpoint uses `numericentry`, whose value is committed once.
 
 **Keys and pointer, in every interactive renderer**
-- **IC-26 (M).** When a push button or a switch has the focus, Space or Enter shall press it on release. An auto-repeated key shall be ignored (MUI-022). A pointer press then release inside it gives the change, and a release outside cancels it. A selector moves one position with the arrows, and to the ends with Home and End. A number moves one step with the arrows (one hundredth of the span when `step` is 0) and ten steps with Page Up and Page Down, from the **host's** value.
+- **IC-26 (M).** When a push button or a switch has the focus, Space or Enter shall press it on release. An auto-repeated key shall be ignored (MUI-022). A pointer press then release inside it gives the change, and a release outside cancels it. A selector moves one position with the arrows, and to the ends with Home and End. A number moves one step with the arrows (one hundredth of the span when `step` is 0) and ten steps with Page Up and Page Down. A step goes from the value held for that control (IC-21), that is the latest value asked for and not yet answered, held or in flight; else from the host's value. The change stays absolute (IC-14): each intent names a value, snapped and clamped, and checked as IC-13 says. Keys therefore add up as a person expects: five Up presses on a slow host ask for five steps, not one. AccessKit's `Increment` and `Decrement` (IC-38) step the same way. A drag keeps its fixed base (IC-36) (Installer, 2026-12-26).
 - **IC-27 (S).** The wheel shall change a knob only while it has the focus, as the library does, so that scrolling the body never turns a knob. In the raster, Shift makes the wheel fine (IC-36).
 - **IC-28 (M).** A focus that a revision moves shall never act (MUI-024, MUI-029). Keys of an input method's composition shall be ignored (MUI-022).
+- **IC-57 (M).** When a key would act on a focused control (IC-26, IC-41), or start its draft (IC-41), and the frame on screen did not draw that control whole in view, the renderer shall only scroll the control into view and act on nothing. The next key, once a frame shows the control whole, acts. This is MUI-029's rule for rows and tiles, and KG-08a's for a list's cursor ([KMS graphical renderer](kms-graphical-renderer.md), §6.4, under review), applied to controls in every interactive renderer: without it, Space on a switch below the fold would toggle equipment the person has not seen (Installer, 2026-12-26).
 
 ## 6. Renderers
 
@@ -240,7 +242,7 @@ enum ControlValue { Bool(bool), Position(String), Number(f64) }
 | `pushbutton` | `Button` | the lamp, if any, in the description | `Click` gives `Press` |
 | switches | `Switch` (AT-SPI `ToggleButton`, IC-51) | `toggled` from `value`, always `True` or `False` (AT-SPI `Pressed`) | `Click` gives `Set(!value)` |
 | `selectorswitch` | `RadioGroup` (AT-SPI `Panel`, named), with one `RadioButton` per position (IC-50) | the host's current one checked (AT-SPI `Checkable` and `Checked`), and focused | `Click` on a position gives `Set(position)` |
-| `knob` | `Slider` | `numeric_value`, min, max, step, and the value text as drawn | `Increment` and `Decrement` give `Set(value ± step)`; `SetValue` with a number gives `Set(Number)` (IC-52) |
+| `knob` | `Slider` | `numeric_value`, min, max, step, and the value text as drawn | `Increment` and `Decrement` give `Set(value ± step)`, from the base of IC-26; `SetValue` with a number gives `Set(Number)` (IC-52) |
 | `numericentry` | `SpinButton`, not a text input (IC-52) | as the knob, the draft as its value text while one is typed | `Increment`, `Decrement`; `SetValue` with a number gives `Set(Number)`; `SetValue` with text is not accepted |
 
   Every node has `name` as its name. Its description is `text`, then the error, then `Labels::asks_confirmation` where there is one. It is disabled when not enabled (a selector's radios too, IC-50), and busy while pending. These controls take focus, so the stage-1 rule of no value interface does not apply to them. Whether Orca reads them correctly is checked in the VM test of IC-55.
@@ -264,12 +266,21 @@ enum ControlValue { Bool(bool), Position(String), Number(f64) }
 
 - **IC-40 (M).** Text renderers shall draw a control as an ordinary ManyUI control holding `{name}{separator}{text}`:
   - a push button as a focusable button row;
-  - a switch as a two-state choice row;
+  - a switch as a two-state row;
   - a selector as a row whose arrows move between positions;
   - a number as an entry.
 
-  The error is drawn on the next line as a `Warning`. The keys of IC-26 give the **same** `ControlIntent`, never a `Select` or an `EntryIntent`. `DocumentKey` and `Outcome` gain `Control`. Controls are focus zones in document order with the entries, and the terminal cursor is placed on the focused one (MUI-048 §5).
-- **IC-41 (M).** On a focused `numericentry`, digits, signs and decimal marks shall start a draft, drawn in reverse video. Enter sends it as `Typed`, Escape drops it, and Up and Down step from the host's value. A knob takes no draft.
+  The error is drawn on the next line as a `Warning`. The keys of IC-26 give the **same** `ControlIntent`, never a `Select` or an `EntryIntent`. A control row shall never read or act as a choice of the screen (Installer, 2026-12-26):
+  - Enter or Space on a push button or a switch row gives `Control`, never `Select`, so that "toggle the pump" is never "answer the screen";
+  - a control row never carries the choice marker (`> `) or a choice's ID. It carries a mark of its own that is not colour alone, such as its state between brackets, and its focus is shown by reverse video and the terminal cursor.
+
+  `DocumentKey` and `Outcome` gain `Control`. Controls are focus zones in document order with the entries, and the terminal cursor is placed on the focused one (MUI-048 §5).
+- **IC-58 (M).** `manyui-tui` shall have a test of a screen holding choices and a switch below them (Installer, 2026-12-26):
+  - with the focus on the switch row, Enter gives `Outcome::Control` with `Set(!value)`, and no `Select`;
+  - with the focus on a choice, Enter gives `Select`, and no `Control`;
+  - the switch row holds neither the choice marker nor a choice's ID, and holds its own mark;
+  - with the switch not drawn whole in view, the first Space or Enter scrolls it into view and gives no outcome; the next one gives `Control` (IC-57).
+- **IC-41 (M).** On a focused `numericentry`, digits, signs and decimal marks shall start a draft, drawn in reverse video. Enter sends it as `Typed`, Escape drops it, and Up and Down step as IC-26 says. A knob takes no draft.
 - **IC-42 (S).** Line mode shall number each push button, each switch and each selector position after the choices, so that no number names two things (MUI-031). Selecting a number gives the control's intent. Numbers are shown as text only: line mode cannot edit, as for text entries.
 - **IC-43 (M).** `webterminal` shall stay `manyui-tui` over a buffer: its controls are the TUI's, with the same intents.
 - **IC-44 (M).** Until a text renderer's stage is done (§8), it shall refuse a document holding a control with an explicit error that names no content (MUI-010), never a partial drawing.
@@ -288,17 +299,17 @@ enum ControlValue { Bool(bool), Position(String), Number(f64) }
 2. `manyui-core` and `manyui-json` (Installer's review): `Widget::Control`, the extended table, the `emergencystop` refusal for instruments and controls, `check_control_intent`, `ControlCheck`, the document type and the `control` event, and their schemas. Text renderers refuse controls explicitly (IC-44). Line and TUI goldens do not change.
 3. `manyui-raster`: drawings, keys and pointer through the gate, held drags and the pending mark, with goldens in both schemes (on the build machine). Then gui-desktop: AccessKit (IC-38, IC-50 to IC-53), the held-change expiry (IC-54), and the Orca run (IC-55).
 4. `web`: the translating model, the traits of IC-30, the pending and error marks, the knob's touch threshold (IC-56), and the headless tests of IC-33.
-5. `manyui-tui`, `manyui-cells`, `manyui-cli` and `webterminal`: the text forms and keys of §6.4.
+5. `manyui-tui`, `manyui-cells`, `manyui-cli` and `webterminal`: the text forms and keys of §6.4, the reveal rule (IC-57) and the TUI test of IC-58.
 6. The playground: the PackML example switches from ManyUI buttons to control instruments (Start, Stop and Reset as push buttons, the mode as a selector, a speed setpoint as a knob, with `confirm` on Stop), and the pump-station example application gains its setpoint as a `numericentry`.
 
 ## 9. Open questions
 
 **Installer (`manyui-core`)**
-1. A new `Widget::Control` (proposed), or the control kinds in `Widget::Instrument` with `mode: "control"`. A separate variant keeps stage 1's code and the read-only web model unchanged, and gives `enabled`, `confirm` and `error` a place without adding fields to an existing variant.
-2. Absolute changes bound to their revision (IC-14), or relative steps that compose like text edits. With coalescing, fast keys on a slow host give one step per answer.
-3. `ControlCheck::Confirm` returned by the check (IC-25), or a plain flag the host reads.
-4. `Typed` parsed by the host (IC-15), or a parser in core with an explicit decimal mark.
-5. One count of intents in flight per screen shared by entries and controls, or one per widget.
+1. Settled: a separate `Widget::Control` (§4) (Installer, 2026-12-26).
+2. Settled: absolute changes bound to their revision (IC-14). Steps go from the value held for the control, else from the host's value, so keys add up on a slow host (IC-26) (Installer, 2026-12-26).
+3. Settled: `ControlCheck::Confirm` returned by the check, `ControlCheck` being a `#[must_use]`, `#[non_exhaustive]` enum (IC-25) (Installer, 2026-12-26).
+4. Settled: `Typed` parsed by the host, in the product's locale (IC-15) (Installer, 2026-12-26).
+5. Settled: one count per screen, shared by entries and controls, with coalescing per control (IC-19, IC-21). An echoed intent sequence is left as a COULD (IC-59) (Installer, 2026-12-26).
 
 **KmsConsole (KMS input)**
 1. The drawings and minimum boxes at 1024 × 768. DesktopApp's measured selector minimum is folded into IC-34.
@@ -334,3 +345,4 @@ enum ControlValue { Bool(bool), Position(String), Number(f64) }
 1. **Draft** (2026-12-26): IC-01 to IC-49, for review by Installer, KmsConsole, DesktopApp, ClusterConsole and the web adopter.
 2. **DesktopApp, desktop and accessibility** (2026-12-26): `RadioGroup` kept, with the focus on the current radio and every radio disabled when keyed and locked (IC-50); `Switch` as an AT-SPI `ToggleButton`, `toggled` always explicit (IC-51); numeric `SetValue` gives `Set(Number)`, the knob accepts it, and `numericentry` is not a text input (IC-52); actions of assistive technologies bound to the presented frame's tree (IC-53); held changes expire, after `held_expiry` (1 s) at the latest (IC-54); knob drag in logical pixels, Shift for fine moves, a base fixed at the drag's start (IC-36); the selector's minimum measured from its labels (IC-34); no live announcement for a focused slider or spin button (IC-39); the Orca checks (IC-55). No objection to IC-01 and IC-02 (the emergency stop refused) or to IC-05 (momentary actions out of scope). DesktopApp's three questions are settled; the other reviewers' questions stay open.
 3. **The web adopter** (2026-12-26): on touch devices a knob takes the drag only after a vertical drag past `touch_drag_threshold` (8 CSS px), with `touch-action: none` on the knob element only (IC-56). Its pilot does not need controls for now, since its panels are read-and-activate treegrids; the visibility of the pending badge is left until an adopter with controls can judge it.
+4. **Installer, core, JSON and TUI** (2026-12-26): agreed a separate `Widget::Control` (Q1), absolute changes (Q2), `ControlCheck` as a `#[must_use]`, `#[non_exhaustive]` enum (Q3, IC-25) and `Typed` parsed by the host in the product's locale (Q4, IC-15). Agreed IC-12 and IC-44: encodings are byte-identical without controls, and text renderers refuse controls with an error that names no content. Agreed IC-48 and IC-49: typed text is public, but never logged. Changed: steps go from the value held for the control, else from the host's value, so five Up presses on a slow host ask for five steps; a drag keeps its fixed base (IC-26, IC-38, IC-41); one in-flight count per screen, shared by entries and controls, with coalescing per control (Q5, IC-19), and an echoed intent sequence as a COULD (IC-59); the TUI's pending suffix comes from `Labels` (IC-21). Added: a control not drawn whole in view never acts on a key, the first key only reveals it (IC-57); a TUI control row never reads or acts as a choice, Enter on it gives `Control`, never `Select`, and it carries a mark that is not the choice marker (IC-40), with a TUI test (IC-58). Installer's five questions are settled; KmsConsole's and ClusterConsole's stay open.

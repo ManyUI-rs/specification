@@ -5,7 +5,7 @@ Status: approved draft, not implemented (reviewed by KmsConsole, Installer and C
 - the **hybrid** integration: the same document everywhere; the web draws it with the library's own front end, the graphical renderer draws a native subset, and text renderers show a text equivalent;
 - **display first**: stage 1 has only indicators, written by the host. Controls that send a value (knobs, switches, push buttons, the emergency stop drawing) come later, as their own reviewed step.
 
-Stage 2, the controls, is drafted in [control instruments](instrument-controls.md) (IC-01 to IC-56): push buttons, switches, a selector, a number entry and a knob as intents through the gate, and the emergency stop always refused.
+Stage 2, the controls, is drafted in [control instruments](instrument-controls.md) (IC-01 to IC-59): push buttons, switches, a selector, a number entry and a knob as intents through the gate, and the emergency stop always refused.
 
 ## 1. What anywidget-instruments is
 
