@@ -63,11 +63,11 @@ The bottom region is the existing footer. It is already pinned and always shown 
 
 | Role | Conventional place | AccessKit | `web` |
 |---|---|---|---|
-| `Toolbar` | above the other regions, full width | `Region`, named | `<section aria-label>` |
+| `Toolbar` | above the other regions, full width | `Toolbar` (AT-SPI ToolBar) | `<section aria-label>` |
 | `Navigation` | the start side (left in a left-to-right screen) | `Navigation` | `<nav aria-label>` |
 | `Main` | the rest | `Main` | `<main>` on the host's opt-in, else a named region (LR-33) |
 | `Aside` | the end side | `Complementary` | `<aside aria-label>` |
-| the footer | below the other regions, full width | `Region`, named by a new `Labels::status` | `<section aria-label>` |
+| the footer | below the other regions, full width | `Group`, named by a new `Labels::status`, not a landmark | `<section aria-label>` |
 
 **Rules**
 - **LR-04 (M).** A region mark shall name a `Group` that is a direct child of the body's root group. Any other target shall be refused (`region.place`). Regions therefore never nest.
@@ -129,7 +129,8 @@ At 80 × 24, FileManager's screen is drawn one at a time: the path bar on top, t
 ## 7. Accessibility
 
 - **LR-33 (M).** Graphical renderers shall expose each region as a landmark named by its label, with the roles of the table in §3. `web` shall use `<main>` only when the host says the component is the page's main content (an option), since a page has one main landmark; otherwise `Main` is a named region. `Toolbar` shall not use the ARIA `toolbar` role, which promises arrow-key navigation the gate does not give, and the footer shall not use `role="status"`, a live region that would announce every revision: announcements stay those of MUI-062.
-- **LR-34 (S).** The Orca run in the VM should check that landmarks are announced on entry and listed, and that F6 is announced as a move to the region's name. The AT-SPI mapping of AccessKit's landmark roles is to be confirmed by DesktopApp against the pinned `accesskit_atspi_common`.
+- **LR-34 (S).** The Orca run in the VM should check that landmarks are announced on entry and listed, and that F6 is announced as a move to the region's name.
+- **LR-34a (M).** Graphical renderers shall not set an AccessKit `role_description` on a region. The pinned `accesskit_atspi_common` (0.21.2, AccessKit 0.25.2) turns any node with a role description into AT-SPI `Extended`, which would hide it as a landmark. That crate maps every landmark role (`Navigation`, `Main`, `Complementary`, `Region`, …) to one AT-SPI `Landmark` with no `xml-roles` attribute, so Orca tells landmarks apart only by name: LR-06's label is what a person hears, and it shall name the region's purpose ("Places", "Preview"), not only its content. `Toolbar` maps to AT-SPI `ToolBar`. The footer is a labelled `Group`, not a landmark: a status line is not worth a landmark on every screen (confirmed by DesktopApp from the crate's source, 2026-12-26).
 
 ## 8. Private views, secrets and entries
 
@@ -250,7 +251,7 @@ text = { param = "status" }
 8. At 80 × 24, one at a time hides the preview while the file list has the focus. Is that acceptable, or should the preview take the place of the status line?
 
 **DesktopApp**
-9. The AccessKit roles for `Toolbar` and the footer (`Region`), and how the pinned `accesskit_atspi_common` maps the landmark roles to AT-SPI (LR-34).
+9. ~~The AccessKit roles for `Toolbar` and the footer, and the AT-SPI mapping of landmark roles.~~ Answered by DesktopApp (2026-12-26), folded into §3's table and LR-34a: `Toolbar`, a labelled `Group` for the footer, `Main` for the main region, and no role description on any landmark.
 
 **ClusterConsole (`web`)**
 10. `<main>` only on the host's opt-in (LR-33), and the medium class's rail for `Navigation` with `Aside` behind a button.
