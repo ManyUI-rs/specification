@@ -5,6 +5,8 @@ Status: approved draft, not implemented (reviewed by KmsConsole, Installer and C
 - the **hybrid** integration: the same document everywhere; the web draws it with the library's own front end, the graphical renderer draws a native subset, and text renderers show a text equivalent;
 - **display first**: stage 1 has only indicators, written by the host. Controls that send a value (knobs, switches, push buttons, the emergency stop drawing) come later, as their own reviewed step.
 
+Stage 2, the controls, is drafted in [control instruments](instrument-controls.md) (IC-01 to IC-49): push buttons, switches, a selector, a number entry and a knob as intents through the gate, and the emergency stop always refused.
+
 ## 1. What anywidget-instruments is
 
 The library is under BSD-3-Clause. The versions read for this draft are core `931f7a9` and industrial `aea871f`. Stage 2 pins industrial `aea871f` and the core commit it pins, `516d396`, contract version `0.1.0.dev0`.
@@ -173,7 +175,7 @@ These words are gui-desktop's own access labels, in French and English, and neve
 - Any other module runs in a sandboxed iframe: `sandbox="allow-scripts"`, without `allow-same-origin`.
 - A frame per instrument would break sizing, scrolling with the body, theming, focus and the accessibility tree, so the page realm is the default for the pinned bundle.
 - The remaining risk is real in an admin console: code in the page realm can make credentialed same-origin requests with the operator's session. This is why the bundle is pinned and reviewed, and why `writeHeaders` stays in the component's closure.
-- Stage 2 (controls) re-examines isolation, since a control emits intents and the gate (MUI-022) must be their only path.
+- Stage 2 (controls) re-examines isolation, since a control emits intents and the gate (MUI-022) must be their only path ([control instruments](instrument-controls.md), IC-31).
 
 ManyUI never loads a module named by a document.
 
@@ -182,7 +184,7 @@ ManyUI never loads a module named by a document.
 The library's [safety notice](https://anywidgetinstruments.github.io/anywidget-instruments-industrial/safety/) applies to every renderer.
 - ManyUI-rs draws what the host states. It keeps no process state, and computes no alarm, interlock or trip.
 - In stage 1 no instrument sends anything.
-- When controls come (stage 2), a control's value will be an intent through the gate (MUI-022): it acts only on the frame on screen and executes nothing. The host decides.
+- When controls come (stage 2, [control instruments](instrument-controls.md)), a control's value will be an intent through the gate (MUI-022): it acts only on the frame on screen and executes nothing. The host decides. `emergencystop` is always refused (IC-02).
 - No instrument is ever a safety function, and no pointer or key on an instrument ever bypasses the product's confirmed paths.
 
 ## 5. Stage-1 kinds
@@ -206,7 +208,7 @@ The other kinds can be added kind by kind, each with its traits, drawing and gol
 - charts with binary buffers (trend, waveform, XY);
 - alarm lists and banners;
 - SCADA objects (pipes, valves, pumps, synoptics);
-- controls.
+- controls ([control instruments](instrument-controls.md), draft).
 
 The automotive and aeronautics libraries can follow the same path through their own contracts.
 
