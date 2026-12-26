@@ -41,6 +41,7 @@ So an Arabic or Hebrew vault, a mixed-direction file name, or a name in CJK or w
 ## 4. Layout
 
 - **UT-20 (S).** While the base direction is `rtl`, renderers shall mirror the layout: start and end swap (columns aligned `start` go right, tree indentation grows leftwards, a cut marker goes on the left), and so do the order of the footer's choices and the side of key hints. Instruments (MUI-056) stay physical: a horizontal gauge or bar graph keeps filling from left to right, as on a real panel; only their labels follow the text direction.
+- **UT-20a (M).** UT-20's known limits. (1) Where `manyui-tui` runs with `terminal_bidi` (the terminal reorders), the lines of a right-to-left document are right-aligned but stay in logical order with no RLM, since a terminal cell cannot carry one: a reordering terminal then decides the visual order of each line, with its own paragraph direction. (2) On-screen content (UT-15: `OnScreen`, `PrivateView`) is not mirrored. It keeps refusing bidirectional formatting characters, and in logical order mirroring would need an RLM at each line; a private view is laid out left to right in every document, its text in logical order. A host showing right-to-left text in a private view (an RTL recovery-key notice) shall put that text outside the private view, which is mirrored; the secret itself is left to right. (Installer's review, 2026-12-26.)
 - **UT-21 (M).** Renderers shall cut text only between grapheme clusters, measured in display columns or pixels, and the cut marker shall stand at the field's logical end.
 
 ## 5. Renderers
