@@ -5,7 +5,7 @@ SPDX-License-Identifier: MIT
 
 # Control instruments (MUI-056 stage 2, draft)
 
-Status: **draft for review**, not approved, not implemented. Requirements IC-01 to IC-49. Reviewers: Installer (`manyui-core`, `manyui-json`, `manyui-tui`), KmsConsole (`manyui-raster` on KMS, input), DesktopApp (`manyui-desktop`, accessibility), ClusterConsole (`web`) and a web adopter (a notes application).
+Status: **draft for review**, not approved, not implemented. Requirements IC-01 to IC-55. DesktopApp's review is folded in (2026-12-26, §11); the other reviews are awaited. Reviewers: Installer (`manyui-core`, `manyui-json`, `manyui-tui`), KmsConsole (`manyui-raster` on KMS, input), DesktopApp (`manyui-desktop`, accessibility), ClusterConsole (`web`) and a web adopter (a notes application).
 
 "Stage 2" here is the controls stage that [instruments](instruments.md) announces in its introduction, §3 (isolation) and §4 (safety). It is not step 2 of that document's order (§7, core and JSON for the display instruments), which is done.
 
@@ -153,9 +153,9 @@ enum ControlValue { Bool(bool), Position(String), Number(f64) }
 - **IC-22 (M).** A refusal shall be shown by the host's answer. The value stays as it was, and `error` says why. Renderers draw the error under the control with the warning prefix and give it as the control's description. It is spoken once, when it appears or changes. Where the answer leaves the value unchanged with no `error`, speech says `Labels::refused` (MUI-048 §5).
 
 **Rate**
-- **IC-23 (M).** A renderer shall send at most one intent in flight per control (IC-21). It sends no more than `update_rate` per second (the contract's default is 30), and never more than 30 per second, whatever the trait says. The last value of a drag, a key repeat or a wheel turn is always sent, as the held value of IC-21. One drag therefore gives at most 30 intents per second, and with a slow host one per answer.
+- **IC-23 (M).** A renderer shall send at most one intent in flight per control (IC-21). It sends no more than `update_rate` per second (the contract's default is 30), and never more than 30 per second, whatever the trait says. The last value of a drag, a key repeat or a wheel turn is always sent, as the held value of IC-21, unless IC-54 drops it. One drag therefore gives at most 30 intents per second, and with a slow host one per answer.
 - **IC-24 (M).** A renderer shall send no intent while its document is stale:
-  - no frame of it is on screen (the gate is closed, MUI-022);
+  - no frame of it is on screen (the gate is closed, MUI-022). On the desktop this includes a hidden, minimised or occluded window (IC-54);
   - a newer document has arrived but has not been drawn;
   - its screen has been replaced.
 
@@ -171,7 +171,7 @@ enum ControlValue { Bool(bool), Position(String), Number(f64) }
 
 **Keys and pointer, in every interactive renderer**
 - **IC-26 (M).** When a push button or a switch has the focus, Space or Enter shall press it on release. An auto-repeated key shall be ignored (MUI-022). A pointer press then release inside it gives the change, and a release outside cancels it. A selector moves one position with the arrows, and to the ends with Home and End. A number moves one step with the arrows (one hundredth of the span when `step` is 0) and ten steps with Page Up and Page Down, from the **host's** value.
-- **IC-27 (S).** The wheel shall change a knob only while it has the focus, as the library does, so that scrolling the body never turns a knob.
+- **IC-27 (S).** The wheel shall change a knob only while it has the focus, as the library does, so that scrolling the body never turns a knob. In the raster, Shift makes the wheel fine (IC-36).
 - **IC-28 (M).** A focus that a revision moves shall never act (MUI-024, MUI-029). Keys of an input method's composition shall be ignored (MUI-022).
 
 ## 6. Renderers
@@ -209,13 +209,22 @@ enum ControlValue { Bool(bool), Position(String), Number(f64) }
 |---|---|---|
 | `pushbutton` | a button as for MUI-052, rectangular or round (`shape`), a lamp ring when `lamp` is not null, the state in text | 96 × 48 |
 | switches | a lever, a rocker or a slide, with its two ends labelled by `text` words, not by colour | 96 × 48 |
-| `selectorswitch` | a dial with the position labels around it, and a pointer | 160 × 120 |
+| `selectorswitch` | a dial with the position labels around it, and a pointer | the dial plus its measured labels, and at least 160 × 120 |
 | `knob` | an arc scale with ticks, ranges by role, a pointer, and the value as text | 160 × 160 |
 | `numericentry` | a value box with the `display` or the draft, and − and + buttons | 200 × 48 |
 
   A control narrower than its minimum shall be drawn in its text form (§6.4) in a box, still operable. That is a per-control fallback, never a refused frame, reported like an instrument's.
-- **IC-35 (M).** Every change shall go through the gate (MUI-022) as an action (`KeyKind::Action`): it is accepted only on the presented frame. While no frame is presented, a drag move or a key held by the gate (`UnseenFocus`) is kept as the latest held value, and sent once the frame is presented (IC-21). A pointer press focuses the control.
-- **IC-36 (M).** Knob drag: a vertical drag of 200 px at scale 1 shall sweep the whole span. The value is computed from the drag's start on the host's value, snapped to `step` and clamped. The angle of the pointer is not used, so that a press near the centre never jumps.
+
+  A selector's minimum depends on its labels: the dial, plus the widest labels measured in the scheme's font on each side of it. 160 × 120 is only a floor. Labels such as « MANUEL » and « ARRÊT » are about 60 px each in Noto Sans, so 160 × 120 cannot hold five positions. Where the measured labels do not fit the box, the selector shall be drawn in its text form, as above (DesktopApp, 2026-12-26).
+- **IC-35 (M).** Every change from a key or the pointer shall go through the gate (MUI-022) as an action (`KeyKind::Action`): it is accepted only on the presented frame. While no frame is presented, a drag move or a key held by the gate (`UnseenFocus`) is kept as the latest held value, and sent once the frame is presented (IC-21), unless it expires first (IC-54). A pointer press focuses the control. Actions of assistive technologies do not come through this gate; IC-53 binds them to the presented frame instead.
+- **IC-54 (M).** On the desktop, a held change shall expire (DesktopApp, 2026-12-26):
+  - "no presented frame" includes a hidden, minimised or occluded window, which gets no frame callbacks;
+  - a held value (IC-35) is dropped when the window loses visibility or focus, and in any case after `held_expiry` without a presented frame. `held_expiry` is a renderer parameter, 1 s by default;
+  - a release that comes while no frame is presented ends the drag, and nothing is sent: the held value is dropped;
+  - a cancelled pointer grab (on Wayland, a pointer leave with no button release) ends the drag, and nothing more is sent. Values already in flight are answered as usual.
+- **IC-36 (M).** Knob drag: a vertical drag of 200 logical px, that is 200 × the scale in device pixels, shall sweep the whole span. The value is computed from the drag's start on the host's value, snapped to `step` and clamped. The angle of the pointer is not used, so that a press near the centre never jumps. In addition (DesktopApp, 2026-12-26):
+  - the drag's base stays the host's value at the drag's start, even when an answer arrives mid-drag. The value asked for follows the pointer from that base and is never rebased on an answer, so a clamped answer does not make the knob jump. The knob is still drawn with the host's value (IC-20);
+  - Shift is a fine modifier for drag and wheel: it divides the rate by 10. A drag then needs 2000 logical px for the span, and a wheel notch moves a tenth as far. Where `step` > 0, the fine movement accumulates and the value still snaps to `step`.
 - **IC-37 (M).** On KMS there is no input method and no touch: keys come from xkb, and the pointer is required (MUI-052).
 
 ### 6.3 Desktop accessibility
@@ -225,13 +234,27 @@ enum ControlValue { Bool(bool), Position(String), Number(f64) }
 | Kind | AccessKit role | State | Actions |
 |---|---|---|---|
 | `pushbutton` | `Button` | the lamp, if any, in the description | `Click` gives `Press` |
-| switches | `Switch` | `toggled` from `value` | `Click` gives `Set(!value)` |
-| `selectorswitch` | `RadioGroup`, with one `RadioButton` per position | the current one checked | `Click` on a position gives `Set(position)` |
-| `knob` | `Slider` | `numeric_value`, min, max, step, and the value text as drawn | `Increment` and `Decrement` give `Set(value ± step)`; `SetValue` is refused |
-| `numericentry` | `SpinButton` | as the knob, the draft as its value text while one is typed | `Increment`, `Decrement`; `SetValue` with text gives `Typed` |
+| switches | `Switch` (AT-SPI `ToggleButton`, IC-51) | `toggled` from `value`, always `True` or `False` (AT-SPI `Pressed`) | `Click` gives `Set(!value)` |
+| `selectorswitch` | `RadioGroup` (AT-SPI `Panel`, named), with one `RadioButton` per position (IC-50) | the host's current one checked (AT-SPI `Checkable` and `Checked`), and focused | `Click` on a position gives `Set(position)` |
+| `knob` | `Slider` | `numeric_value`, min, max, step, and the value text as drawn | `Increment` and `Decrement` give `Set(value ± step)`; `SetValue` with a number gives `Set(Number)` (IC-52) |
+| `numericentry` | `SpinButton`, not a text input (IC-52) | as the knob, the draft as its value text while one is typed | `Increment`, `Decrement`; `SetValue` with a number gives `Set(Number)`; `SetValue` with text is not accepted |
 
-  Every node has `name` as its name. Its description is `text`, then the error, then `Labels::asks_confirmation` where there is one. It is disabled when not enabled, and busy while pending. These controls take focus, so the stage-1 rule of no value interface does not apply to them. Whether Orca reads a focused `Slider` and `SpinButton` correctly is checked in the same VM test.
-- **IC-39 (S).** Speech, as for text entries (MUI-048 §5): on focus, the name, the role, the state, then the error. After a change, it speaks only when the host's document arrives, saying the new state, never from the key.
+  Every node has `name` as its name. Its description is `text`, then the error, then `Labels::asks_confirmation` where there is one. It is disabled when not enabled (a selector's radios too, IC-50), and busy while pending. These controls take focus, so the stage-1 rule of no value interface does not apply to them. Whether Orca reads them correctly is checked in the VM test of IC-55.
+- **IC-50 (M).** Selector (DesktopApp, 2026-12-26):
+  - the accessibility focus shall go to the `RadioButton` of the host's current position, never to the group. After an answer that changes the position, the focus follows to the newly checked radio. That move never acts (IC-28);
+  - a selector that is `keyed` and `locked` marks every radio disabled, not only the group (IC-13);
+  - AT-SPI maps `RadioGroup` to `Panel`, so the group carries the control's `name`, which is read on entry. Checked radios get `Checkable` and `Checked`.
+- **IC-51 (M).** Switch: AccessKit `Role::Switch` becomes an AT-SPI `ToggleButton` with `State::Pressed`. Orca says "toggle button, pressed" or "not pressed". That is acceptable, since the description carries the host's words (`text`). `toggled` shall always be set explicitly, to `True` or `False`, never `None` (DesktopApp, 2026-12-26).
+- **IC-52 (M).** `SetValue` (DesktopApp, 2026-12-26):
+  - `ActionData::NumericValue(f64)` on a `SpinButton` or on a knob's `Slider` gives `Set(Number)`. It is locale-free, since the assistive technology has already parsed it. The renderer snaps it to the step grid as in IC-17, then checks it with `check_control_intent` (IC-13). A number that fails the check is not sent, and speech says `Labels::refused`;
+  - the knob accepts `SetValue`, for voice control and switch access, under the same in-flight and rate bounds (IC-21, IC-23). It is not refused;
+  - `numericentry` is **not** exposed as a text input: it is a `SpinButton` with `NumericValue` only. `ActionData::Value(String)` is not accepted and gives no intent, so `Typed` comes only from keys (IC-15, IC-41). This keeps text parsing with the host and gives assistive technologies one numeric path.
+- **IC-53 (M).** AccessKit actions (`Click`, `Increment`, `Decrement`, `SetValue`) do not come through the keyboard or pointer gate. They shall be accepted only against the accessibility tree published with the presented frame, and bound to that frame's revision. An action on a node of another tree, or while no frame is presented, gives no intent. This is the rule MUI-022 gives keys, so a screen reader can never act on a control the person has not been shown (DesktopApp, 2026-12-26).
+- **IC-39 (S).** Speech, as for text entries (MUI-048 §5): on focus, the name, the role, the state, then the error. After a change, it speaks only when the host's document arrives, saying the new state, never from the key. For a focused `Slider` or `SpinButton`, the renderer relies on the node's value update, which Orca already speaks, and adds no live announcement. The only announcements are the error, once (IC-22), and `Labels::refused` (DesktopApp, 2026-12-26).
+- **IC-55 (M).** The Orca run in the VM (§8, step 3) shall check (DesktopApp, 2026-12-26):
+  - a switch: its name is read, then "pressed" or "not pressed", then its description (IC-51);
+  - a selector: the group's name is read on entry, then the checked position (IC-50);
+  - a knob and a number entry: the display text (« 60 % ») is spoken through AT-SPI `Value`, not only "60". If it is not, the renderer puts the display text in the description as well.
 
 ### 6.4 TUI, cells, line mode, `webterminal`
 
@@ -251,7 +274,7 @@ enum ControlValue { Bool(bool), Position(String), Number(f64) }
 
 - **IC-45 (M).** Every intent shall be checked twice, by the renderer before it sends and by the host on receipt (IC-13), and authorised by the host (MUI-007). Neither the library's code nor a renderer's check grants anything. A pinned bundle in the page realm can make credentialed requests itself, so the pin and review of stage 1 remain the defence against it. The gate is the path for intents, not a sandbox.
 - **IC-46 (M).** The number of intents shall be bounded by IC-21 and IC-23, whatever the module calls and however fast the pointer moves.
-- **IC-47 (M).** No intent shall be sent while the document is stale (IC-24). An intent's revision binds it to what was drawn (MUI-027).
+- **IC-47 (M).** No intent shall be sent while the document is stale (IC-24). An intent's revision binds it to what was drawn (MUI-027). An action of an assistive technology is bound the same way, to the tree of the presented frame (IC-53).
 - **IC-48 (M).** A control shall never hold private or secret data. Its name, text, display, error and traits are public (MUI-018), and so is a `Typed` text. A product shall never use a `numericentry` for a PIN or a code: it uses `SecretEntry` (MUI-047). The renderer cannot check this; the product's review does.
 - **IC-49 (S).** A refusal logged by a renderer or a host shall name the widget, the kind and the problem, never the value or the typed text (MUI-010).
 
@@ -259,7 +282,7 @@ enum ControlValue { Bool(bool), Position(String), Number(f64) }
 
 1. This specification, reviewed by Installer, KmsConsole, DesktopApp, ClusterConsole and the web adopter.
 2. `manyui-core` and `manyui-json` (Installer's review): `Widget::Control`, the extended table, the `emergencystop` refusal for instruments and controls, `check_control_intent`, `ControlCheck`, the document type and the `control` event, and their schemas. Text renderers refuse controls explicitly (IC-44). Line and TUI goldens do not change.
-3. `manyui-raster`: drawings, keys and pointer through the gate, held drags and the pending mark, with goldens in both schemes (on the build machine). Then gui-desktop: AccessKit and the Orca run.
+3. `manyui-raster`: drawings, keys and pointer through the gate, held drags and the pending mark, with goldens in both schemes (on the build machine). Then gui-desktop: AccessKit (IC-38, IC-50 to IC-53), the held-change expiry (IC-54), and the Orca run (IC-55).
 4. `web`: the translating model, the traits of IC-30, the pending and error marks, and the headless tests of IC-33.
 5. `manyui-tui`, `manyui-cells`, `manyui-cli` and `webterminal`: the text forms and keys of §6.4.
 6. The playground: the PackML example switches from ManyUI buttons to control instruments (Start, Stop and Reset as push buttons, the mode as a selector, a speed setpoint as a knob, with `confirm` on Stop), and the pump-station example application gains its setpoint as a `numericentry`.
@@ -274,15 +297,15 @@ enum ControlValue { Bool(bool), Position(String), Number(f64) }
 5. One count of intents in flight per screen shared by entries and controls, or one per widget.
 
 **KmsConsole (KMS input)**
-1. The drawings and minimum boxes at 1024 × 768.
-2. The knob's vertical drag of 200 px, and the wheel only on focus.
-3. Drags held by the gate as the latest value (IC-35).
+1. The drawings and minimum boxes at 1024 × 768. DesktopApp's measured selector minimum is folded into IC-34.
+2. The knob's vertical drag of 200 px, and the wheel only on focus. DesktopApp's logical pixels, Shift and fixed base are folded into IC-36.
+3. Drags held by the gate as the latest value (IC-35). DesktopApp's expiry (IC-54) is written for the desktop; whether KMS takes it too is open.
 4. The pending mark after 200 ms, as a draw-time parameter.
 
 **DesktopApp (desktop)**
-1. The roles of IC-38, in particular `RadioGroup` for the selector where the library uses a slider.
-2. Whether AT-SPI passes `Switch`'s toggled state (accesskit_atspi_common drops some states).
-3. Whether `SetValue` on a `SpinButton` should give `Typed`.
+1. Settled: the roles of IC-38 are kept, `RadioGroup` for the selector included, with the focus on the current radio and every radio disabled when keyed and locked (IC-50) (DesktopApp, 2026-12-26).
+2. Settled: AT-SPI maps `Switch` to `ToggleButton` with `Pressed`, and `toggled` is always explicit (IC-51); the Orca run checks it (IC-55) (DesktopApp, 2026-12-26).
+3. Settled: no. `SetValue` with a number gives `Set(Number)` on the number entry and the knob, and `numericentry` is not a text input (IC-52) (DesktopApp, 2026-12-26).
 
 **ClusterConsole (`web`)**
 1. Whether the page realm is still acceptable for a pinned bundle that now emits intents, or controls should always run in the frame.
@@ -301,3 +324,8 @@ enum ControlValue { Bool(bool), Position(String), Number(f64) }
 - [Actions and options](choice-actions.md) (MUI-051) and [Secret entry](secret-entry.md) (MUI-047).
 - [Specification](../specification.md): MUI-004, MUI-007, MUI-010, MUI-018, MUI-022, MUI-027, MUI-031, MUI-052, MUI-062.
 - The library's [safety notice](https://anywidgetinstruments.github.io/anywidget-instruments-industrial/safety/).
+
+## 11. Review history
+
+1. **Draft** (2026-12-26): IC-01 to IC-49, for review by Installer, KmsConsole, DesktopApp, ClusterConsole and the web adopter.
+2. **DesktopApp, desktop and accessibility** (2026-12-26): `RadioGroup` kept, with the focus on the current radio and every radio disabled when keyed and locked (IC-50); `Switch` as an AT-SPI `ToggleButton`, `toggled` always explicit (IC-51); numeric `SetValue` gives `Set(Number)`, the knob accepts it, and `numericentry` is not a text input (IC-52); actions of assistive technologies bound to the presented frame's tree (IC-53); held changes expire, after `held_expiry` (1 s) at the latest (IC-54); knob drag in logical pixels, Shift for fine moves, a base fixed at the drag's start (IC-36); the selector's minimum measured from its labels (IC-34); no live announcement for a focused slider or spin button (IC-39); the Orca checks (IC-55). No objection to IC-01 and IC-02 (the emergency stop refused) or to IC-05 (momentary actions out of scope). DesktopApp's three questions are settled; the other reviewers' questions stay open.
