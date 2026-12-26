@@ -5,7 +5,7 @@ SPDX-License-Identifier: MIT
 
 # Document templates in TOML (MUI-066)
 
-Status: **draft** (the owner, 2026-12-25: "ok pour l'idée de toml"), not implemented. Reviewed on 2026-12-25 by Installer, ClusterConsole and DesktopApp, each OK once their findings were folded in, and by a web adopter. AgentConsole has not reviewed it. Reviewers: Installer (the trust path, and the boundary with `manyui-core`), ClusterConsole and AgentConsole (console engines), DesktopApp (desktop hosts), and a web adopter (a notes application).
+Status: **approved** (the owner, 2026-12-25: "ok pour l'idée de toml"). Stage 1 (`manyui-template`: loading, parameter types, filling, the tests of section 4) is implemented and merged in `manyui-rs` main `58dae92` (2026-12-25), after ClusterConsole's review of the code and DesktopApp's gate; its known gaps are listed in the crate's README. Reviewed on 2026-12-25 by Installer, ClusterConsole and DesktopApp, each OK once their findings were folded in, and by a web adopter. AgentConsole has not reviewed it. Reviewers: Installer (the trust path, and the boundary with `manyui-core`), ClusterConsole and AgentConsole (console engines), DesktopApp (desktop hosts), and a web adopter (a notes application).
 
 ## 1. Why
 
@@ -88,6 +88,7 @@ text = { param = "erase_warning" }
 - **TP-12 (M).** A parameter's value shall be inserted as data, never read as template: a text holding `{ param = "x" }`, TOML syntax or any control character stays that text. Public text keeps every MUI-057 rule; untrusted and literal marks keep applying to the filled text.
 - **TP-13 (S), in the stage after the first.** A text should be able to name a message instead of holding it: `{ message = "disk.continue" }`. The value grammar is designed with it from the first stage, so that it slots in next to `param`. The host gives the loader a catalogue for the screen's language (a TOML table of keys and texts), and a key the catalogue lacks is refused by name when the template is loaded. Without it, a product with several locales would make every label a parameter, and the template would describe almost nothing (the web adopter's review). Static text without a catalogue is in the screen's language.
 - **TP-14 (W).** Conditions, loops, expressions, defaults computed from other values, and includes between templates: not in this format. A host builds a repeated or optional part in code and passes it as a list of widgets.
+- **TP-15 (S).** The crate should read a template's values from a TOML table (`Values::from_toml(&Template, &str)`): each parameter by the type the template gives it (TP-10), a TOML string as a text, an integer as an integer, a boolean as a boolean, a table or an array as a structured value, and `{ absent = true }` as an absent optional value. Its refusals name the parameter, never the value (TP-11), and the text is bounded as a template is (TP-20b). The playground's Values pane (MUI-067, PG-03) and the gallery's tests (PG-21) then read values with the same code. Values come from the host's data, never from a document or an intent, so this is no new way in (TP-22).
 
 **Safety**
 - **TP-20 (M).** A filled template shall give a document that is checked as any document is (`Document::new` and every check of `manyui-core`), before any renderer sees it. A template is never a way around a check, and parameters cannot exceed core's limits on a document (its text sizes, row windows and widget counts).
@@ -120,7 +121,7 @@ text = { param = "erase_warning" }
 ## 5. Order
 
 1. This specification, reviewed.
-2. `manyui-template`: loading, the parameter types, filling, the tests of section 4.
+2. `manyui-template`: loading, the parameter types, filling, the tests of section 4 (done, `manyui-rs` main `58dae92`).
 3. `manyui-template check` and the JSON Schema.
 4. A first adopter converts one screen, on its own schedule.
 
