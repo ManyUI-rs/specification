@@ -14,6 +14,17 @@ The cause: `Choice { id, label, enabled }` does not say whether a choice is an *
 - Only an **action** may be a button. `manyui-raster` draws as buttons the trailing actions, one to three after the last other widget or option, when they are short (each label on one line, at most a quarter of the column wide, the row fits). Otherwise they are list rows too.
 - The difference is stated by the product, never guessed.
 
+### The radio mark and activation (the owner, 2026-12-26)
+
+Options and actions drawn as list rows are radio rows. The list's cursor is the first enabled choice by default, so a dot on it where nothing acts on it read as the current option.
+
+- **CA-01 (M).** `manyui-raster` shall draw a dot in the ring of the list's cursor whenever Enter or OK would act on it: while the list has the focus, for options and actions alike; and, for an option, while OK or a text entry has the focus, since Enter there confirms the list.
+- **CA-02 (M).** Where nothing acts on the cursor, `manyui-raster` shall draw every ring of the list empty, and its accessibility tree shall select no row: while Back or a tree, table or tiles has the focus, and, for an action drawn as a row, whenever its list does not have the focus.
+- **CA-03 (M).** OK and Enter in a text entry shall never act on an action: an action acts only from its own list, or as a button.
+- **CA-04 (M).** A button (an action drawn as one) shall keep its own rule: filled and ringed while focused, never a radio mark.
+
+The full rule, with the first frame of a screen and the reveal before acting, is in [the KMS graphical renderer](kms-graphical-renderer.md), section 6.4 (KG-06 to KG-08d). A cursor a revision moved is not acted on, nor marked, until a press confirms it (KG-08d).
+
 ## Model
 
 The mark is document state, like untrusted columns (MUI-046), so that `Choice` keeps its shape and no product's struct literals break:
