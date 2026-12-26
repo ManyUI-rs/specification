@@ -188,6 +188,39 @@ Then **Installer/gui draws that screen with the cells**, exactly as today. The r
 - uses a built-in, accessible fallback scheme for the failing pair, never a colour that fails. UI-008 makes the engine check the scheme already, so this is a second line of defence;
 - keeps every non-colour cue: focus has a ring and a fill, a warning has an icon and its word, and a disabled choice has its word. This covers the ROADMAP request (`kmsconsole/roadmap-scheme-colours` `e19ad53`) for this renderer. The cells' `Theme` can follow separately.
 
+### 5.4 Drawing areas: the stroke cache (MUI-055, the owner 2026-12-26)
+
+Sketcher, a graphics-tablet tester, shows a new document on each pen frame, its strokes growing. Each frame repainted every stroke, so drawing slowed as the person drew: in a 1280 × 900 window, a frame took 6 ms with 1,000 points, 14 ms with 10,000 and 58 ms with 60,000 (Sketcher's measurements), past a 60 Hz frame (16.7 ms) from about 10,000 points. The owner approved a cache of the pixels of the strokes already drawn on 2026-12-26.
+
+Strokes are painted one after the other, each blended over the pixels the earlier ones left, inside the area's clip. The area's pixels after all its strokes but the last are therefore exactly what a full repaint of the next frame reaches before its own later strokes, as long as nothing else that is painted under or with those strokes changed. Restoring those pixels and painting only the strokes after them gives the same bytes as a full repaint.
+
+MUI-055 said the renderer never stores the strokes. That stays: the cache holds pixels, derived data like the canvas, never strokes as data. To know the earlier strokes again it keeps a keyed fingerprint of them. A compare of their length and prefix would need the strokes kept, which MUI-055 forbids. A hint from the host that strokes are only appended would trust the host, and a wrong hint would draw wrong pixels.
+
+Requirements use EARS. Priorities use MoSCoW, as in 6.4.
+
+- **SC-01 (S).** Where the host turns the stroke cache on, the renderer shall keep, for each drawing area of a public frame, the area's pixels after all its strokes but the last (the stroke being drawn). On a later public frame whose earlier strokes are unchanged (SC-03), it shall start the area from those pixels and paint only the strokes after them. The cache is off by default, and the host turns it on for screens that show a new document on each pen frame.
+- **SC-02 (M).** The renderer shall keep only derived pixel data, as its canvas does, and a keyed fingerprint of the strokes those pixels hold. It shall never keep the strokes, their points or the document.
+- **SC-03 (M).** The renderer shall use an area's kept pixels only when everything that decides them is what they were painted with:
+  - the area's widget ID, its place on the canvas, its clip and the scroll offset;
+  - the scale (the line widths), the ink and the scheme;
+  - what lies under the strokes. The pixels are kept only when it is one colour, as the area's own opaque surface is, and that colour is checked again on each frame;
+  - every earlier stroke. They are compared by a 128-bit fingerprint keyed with a random key of the renderer, which takes each stroke with its number of points and each value by its bits, as `StrokePoint`'s equality does. Two different sequences of strokes then match only by chance, about once in 2^128, and no document can be made to match on purpose.
+
+  Otherwise the renderer shall paint the area whole, then keep it again.
+- **SC-04 (M).** When a new screen is drawn, the canvas is resized, the theme or the scale changes, or the host sets the cache's size, the renderer shall drop every kept pixel. When a frame does not paint an area, the renderer shall drop that area's pixels after the frame.
+- **SC-05 (M).** The renderer shall never keep anything of a private frame (MUI-047, MUI-050). A private draw shall paint every area whole, keep nothing, and drop the pixels kept from the public frames before it. A document holding a drawing area is never private (MUI-055), so this rule is a second line of defence.
+- **SC-06 (M).** Every frame drawn with the cache shall be byte-identical to the same frame repainted whole. Tests shall compare the two over sequences of frames in which strokes are appended, the last stroke grows, an earlier stroke changes or is removed, the scheme and the scale change, the area moves and scrolls, a new screen is shown and a private frame is drawn. The goldens, drawn without the cache, shall stay unchanged.
+- **SC-07 (M).** The cache's memory shall be bounded: one image per drawing area, of the area's visible part only, for at most a fixed number of areas. An area's image shall be freed when the area disappears. Between frames, all the images together shall take no more than the canvas.
+- **SC-08 (S).** The renderer should count the areas started from kept pixels and those painted whole, as a diagnostic for a host checking its wiring.
+
+In `manyui-raster`:
+
+- `GraphicalRenderer::set_stroke_cache(areas)` turns the cache on for up to `areas` areas, at most `MAX_STROKE_CACHE_AREAS` (8); 0, the default, keeps none.
+- `stroke_cache_stats()` gives the counts of SC-08.
+- A resize, a new theme and a new scale make a new renderer, whose cache is empty (SC-04).
+
+Each frame still takes the fingerprint of the earlier strokes, which grows with them but costs far less than rasterising them, checks the area's surface and copies the area's pixels. The time left is to be measured by Sketcher. Turning the cache on in `manyui-desktop` is a later step.
+
 ## 6. Input
 
 ### 6.1 Keyboard (Stage 1)
@@ -268,6 +301,7 @@ A private notice (MUI-050) never scrolls, so KG-01 to KG-05 change nothing there
 | VT switch | platform `Lost`/`Acquired`, `gate.invalidate()`, full repaint on return | VM test: tty1 ↔ tty2 during a screen, then a capture after return |
 | UI-012 speech on the TUI | unchanged: speakup on tty2 | DesktopApp's existing speech VM test |
 | Performance | glyph cache, logo cache, damage rectangles, no per-frame allocation after warm-up | bench in the VM: first frame and a focus move, at 1024 × 768, 1280 × 800 and 1920 × 1080, on simpledrm/efidrm (no flip, set on CRTC), on bochs-drm (std VGA) and on virtio-gpu. Proposed budgets: focus move ≤ 16 ms, full repaint ≤ 100 ms at 1080p on the VM's CPU; reviewed after the first measurement |
+| A drawing area's kept stroke pixels change no frame | kept only for public frames, only pixels and a keyed 128-bit fingerprint, used only when the area, its clip and scroll, widths, ink, background and earlier strokes are unchanged (5.4) | unit: every frame drawn with the cache byte-identical to one without it, over appended, growing, changed and removed strokes, a new scheme and scale, a moved and a scrolled area, a new screen and a private frame; hit and miss counts; goldens unchanged |
 | Deterministic rendering | pure-Rust integer and float paths (Rust does not fuse FMA), fixed fonts, a fixed scale per mode, no time-based animation in drawing (the `Elapsed` frame comes from the product) | golden PNGs per screen and per size, in light and dark, byte-compared (`png` crate, dev-only, MIT OR Apache-2.0); crate versions pinned by `Cargo.lock`; any dependency bump re-goldens in a reviewed commit with before/after images |
 
 Re-running the KMS VM tests with the graphical renderer needs a way to pass the flag. Installer/nixos's `modules/media.nix` (main `e952115`) builds a fixed `ExecStart` for the interface and has no `gui.extraArgs` yet (only `engine.extraArgs`). KmsConsole proposes to add it to Installer/nixos once the flag exists in Installer/gui, and to add a `renderer` parameter to its tests. The tests concerned:
@@ -340,3 +374,4 @@ the owner adopted the recommendations:
 2. **Radio mark:** the dot marks the list's cursor wherever Enter or OK acts on it: in the list, and an option from OK or a text entry; elsewhere every ring is empty, and the accessibility tree selects no row (6.4, KG-06, KG-07). This replaces a first, stricter rule of the same day (the dot only while the list has the focus).
 3. **Reveal, then act:** Enter or OK on a list's cursor not drawn whole in view first scrolls it into view, and acts on the next press (6.4, KG-08a); OK and Enter in a text entry never act on an action row (KG-08b).
 4. **Show, then act:** when a revision moves the list's cursor by itself, because the choice it was on became unavailable or was removed, the next Enter or OK only confirms where it went, and the press after that acts; the person's own navigation acknowledges it (6.4, KG-08d). A defect found by the build gate in the PackML example: in the Aborted state Enter ran Clear, Clear became unavailable, the cursor went to Abort, and a second Enter ran Abort. A host that acts on Enter itself gets the same rule from the gate (KG-08c, Installer's request).
+5. **Stroke cache:** `manyui-raster` may keep the pixels of the strokes already drawn in each drawing area, so that a pen frame paints only the stroke being drawn. It keeps pixels, never strokes; it is never used for a private frame; every frame is byte-identical to a full repaint (5.4, SC-01 to SC-08, for Sketcher).
