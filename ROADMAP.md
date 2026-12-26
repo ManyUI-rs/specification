@@ -87,6 +87,9 @@ Proposed order, after review by Installer, DesktopApp, KmsConsole and ClusterCon
 ## FileManager: file manager adopter
 
 On 2026-12-26 FileManager, a file manager on `manyui-core`, `manyui-tui` and `manyui-desktop`, relayed by Installer, asked for modified keys (Ctrl, Alt and Shift with a key, F2, Delete) in the TUI and on the desktop, a context menu on rows, and native multi-selection instead of its own "Marked" column. The owner asked for drafts. MUI-068 ([modified keys and row menus](architecture/modified-keys-menu.md)) completes MUI-061 with how each renderer receives a declared shortcut and how a row's menu behaves; multi-selection is drafted separately as MUI-069. Installer's conditions: modified keys stay out of private views and secret entries, and a menu's entries are the document's commands, checked like any intent. Proposed order, after the owner's go and the reviews of Installer and FileManager: core and JSON, the TUI, raster, the desktop with AccessKit, then `web`.
+## FileManager: layout regions, icons and grid views
+
+On 2026-12-26 FileManager, a file manager on `manyui-core`, `manyui-tui` and `gui-desktop`, relayed by Installer, asked for a sidebar of places, a path bar, a preview pane and a status bar with draggable splits, and for icons, thumbnails and a grid view of its files. The owner asked for two drafts: layout regions (MUI-070, [layout regions](architecture/layout-regions.md)) and row icons, thumbnails and grid views (MUI-071, branch `icons-grid-views`). Order for MUI-070: specification (Installer, FileManager, then DesktopApp, KmsConsole and ClusterConsole), core and JSON with every renderer drawing regions stacked, the TUI's arrangements and F6, raster and desktop splits with landmarks, `web`, templates, then FileManager's pilot.
 
 ## Browser adapters
 
