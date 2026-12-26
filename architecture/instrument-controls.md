@@ -1,0 +1,303 @@
+<!--
+SPDX-FileCopyrightText: 2026 ManyUI-rs contributors
+SPDX-License-Identifier: MIT
+-->
+
+# Control instruments (MUI-056 stage 2, draft)
+
+Status: **draft for review**, not approved, not implemented. Requirements IC-01 to IC-49. Reviewers: Installer (`manyui-core`, `manyui-json`, `manyui-tui`), KmsConsole (`manyui-raster` on KMS, input), DesktopApp (`manyui-desktop`, accessibility), ClusterConsole (`web`) and a web adopter (a notes application).
+
+"Stage 2" here is the controls stage that [instruments](instruments.md) announces in its introduction, §3 (isolation) and §4 (safety). It is not step 2 of that document's order (§7, core and JSON for the display instruments), which is done.
+
+Requirements use EARS. Priorities use MoSCoW: **M** must, **S** should, **C** could, **W** won't (this time).
+
+## 1. Why
+
+Stage 1 shows instruments that the host writes. The owner chose display first, with "controls that send a value (knobs, switches, push buttons, the emergency stop drawing)" as their own reviewed step ([instruments](instruments.md), introduction). Today a product that wants Start, Stop or a setpoint beside its gauges uses ordinary choices and a `TextEntry`. The playground's PackML example does this with ManyUI buttons. A panel operator expects switches, a selector and a knob.
+
+This draft pins the same versions as stage 1: industrial `aea871f`, core `516d396`, contract `0.1.0.dev0`. Below is what the library's front end does when the person acts, read from `aea871f` and from the bundle the site vendors:
+
+| Kind | What the view writes | When |
+|---|---|---|
+| `pushbutton`, `toggleswitch`, `rockerswitch`, `slideswitch` | `value` (from `mechanical_action` and the value it reads), `_pressed` and `_seq`, then `save_changes` | on press and on release, by pointer, Space or Enter |
+| `selectorswitch` | `value` (a position label), then `save_changes` | on a press on a label, an arrow key, Home or End, or a change in its `<select>`; on release, a `spring_return` position writes `default_position` |
+| `knob` | `value` on every drag move, wheel step and key; `save_changes` limited to `update_rate` Hz, the last value always sent | while dragging; also from its entry field, which commits on Enter **and on blur** |
+| `numericentry` | `value`, then `save_changes` | on the keypad's Enter, and on a second Enter when the change exceeds `confirm_delta` |
+| `emergencystop` | `value: true` | on press; only the host resets it |
+
+- None of these kinds calls `send`. Their contract messages (`hb`, `latch_expired`) go from the host to the front end only.
+- Each view draws its value from `model.get`, never from what it wrote. A model whose `set` changes nothing therefore keeps the host's value drawn. This is what makes the hybrid path possible for controls.
+- Some state is still the view's own: the pressed look while a pointer or key is held (`awi-pressed`), the confirmation arming (`awi-armed`, three seconds by the page clock), the dragging class, the keypad's draft, the text in the Knob's entry field, and the native `<select>`. That `<select>` shows the person's pick until the next draw, one animation frame later.
+
+## 2. Principles
+
+- **IC-01 (M).** ManyUI-rs shall never be a safety function. No control, renderer, intent or host callback of ManyUI shall stop, interlock, trip or enable a machine by itself. A product that needs one wires it outside ManyUI, as the library's [safety notice](https://anywidgetinstruments.github.io/anywidget-instruments-industrial/safety/) says.
+- **IC-02 (M).** `manyui-core` shall always refuse the `emergencystop` kind, as an instrument and as a control, whatever its traits or mode (`InstrumentProblem::EmergencyStop` and `ControlProblem::EmergencyStop`, JSON `instrument.emergency-stop` and `control.emergency-stop`). A document holding it shall be refused whole. An emergency stop is a hard-wired safety function, never a UI control. A drawing of one beside a real one would teach people to reach for the screen. No option, feature or later stage lifts this.
+- **IC-03 (M).** A control's press or change shall be a request to the host, never an operation (MUI-004). The host decides, checks authority and freshness, and acts through its own paths (MUI-007). A renderer executes nothing.
+
+## 3. Scope
+
+| Kind | ManyUI meaning | Change it gives | Text form (§6.4) |
+|---|---|---|---|
+| `pushbutton` | an action | `Press` | a button |
+| `toggleswitch`, `rockerswitch`, `slideswitch` | a boolean choice | `Set(Bool)` | a two-state choice |
+| `selectorswitch` | a choice among 2 to 5 positions | `Set(Position)` | a choice among the positions |
+| `numericentry` | a bounded number with step and unit, typed | `Set(Number)` or `Typed(text)` | an entry |
+| `knob` | a bounded number with step and unit, turned | `Set(Number)` | an entry operated by steps |
+
+- **IC-04 (M).** `ControlKind` shall be a closed, `#[non_exhaustive]` enum of the seven kinds above, written as the contract's `_kind` in JSON. Any other kind shall be refused (`control.kind`).
+- **IC-05 (W).** In this stage these stay out: momentary actions and hold-to-run (`switch_until_released`, `latch_until_released`); spring-return positions; the SCADA faceplates (valve, motor, pump, PID); alarm acknowledge and shelving, which use `send`; and recipe tables. A momentary command relies on a release that may never arrive, for example when the page is hidden, the link is lost or the pointer is cancelled. That makes it an enabling device, which is a safety function (IC-01).
+
+## 4. Model: `Widget::Control`
+
+`manyui-core` adds a public widget, next to `Widget::Instrument`:
+
+```rust
+Widget::Control {
+    id: String,
+    kind: ControlKind,       // PushButton, ToggleSwitch, RockerSwitch, SlideSwitch,
+                             // SelectorSwitch, NumericEntry, Knob
+    name: String,            // the accessible name, required, such as « Pompe P-101 »
+    text: String,            // the text equivalent, required: the state in words, « en marche »
+    display: Option<String>, // the value as the host formats it, « 60 % »
+    enabled: bool,
+    confirm: bool,           // a change needs a confirmation screen (IC-25)
+    error: Option<String>,   // the host's message for this control, such as « Refusé : mode local »
+    ranges: Vec<Range>,      // numeric kinds only, by role (stage 1)
+    traits: Vec<(String, TraitValue)>, // host-written traits, in order
+}
+```
+
+- **IC-06 (M).** `name` and `text` shall be required, not empty, and bounded as in stage 1. `display` and `error`, when present, shall be non-empty and bounded the same way. Text renderers show `name`, the separator, then `text` (`instrument_text`, unchanged). The host writes all four, because states, units, number formats and refusals are the product's words.
+- **IC-07 (M).** Traits shall be validated against the generated table of stage 1, extended with the seven control kinds by `tools/instruments/generate.py`. Every stage-1 refusal applies. In addition, these traits shall be refused:
+  - `mode`: a control is always in control mode, and the web adapter writes it;
+  - `disabled`: `enabled` replaces it;
+  - `confirm` and `confirm_delta`: the library's own arming is local, timed by the page clock and unseen by the text renderers. `confirm` replaces both (IC-25). A host that wants a confirmation for large changes only answers such a change with its own confirmation screen;
+  - `mechanical_action`, `default_state` and `latch_timeout`: the kind decides (IC-30). A latch is the host's business;
+  - `spring_return` and `default_position`: see IC-05;
+  - `entry` on a knob: typing uses `numericentry`, since the Knob's field commits on blur;
+  - `_pressed`, `_seq` and `alarm_level`: their writer is not `host`.
+- **IC-08 (M).** Each kind shall carry a valid state:
+  - a push button has no `value`. Its state is shown by `lamp`, `text` and the control's `text`;
+  - a switch carries a boolean `value`;
+  - a selector carries `positions` (2 to 5 distinct labels, as the contract allows) and a `value` that is one of them;
+  - a numeric control carries finite `min` < `max` and a finite `value` with `min` ≤ `value` ≤ `max`. `step` ≥ 0 is optional and defaults to 0, which means no snapping. Where `scale` is `log`, `min` > 0 and `step` is 0.
+
+  No other default is read: a control states what core checks. Otherwise the problem is `control.value`.
+- **IC-09 (M).** A control shall be in the body only: never in the footer (`control-in-footer`), never a choice, and never in a private view (`OnScreenError::ControlInPrivateView`).
+- **IC-10 (M).** The stage-1 limits shall count controls together with instruments: traits, strings, arrays, ranges and the per-document totals.
+- **IC-11 (M).** Errors shall be `DocumentError::InvalidControl { widget, problem }`. `ControlProblem` is `#[non_exhaustive]` and has the variants `Kind`, `EmergencyStop`, `Name`, `Text`, `Display`, `Error`, `Trait { name }`, `Value { name }`, `Writer { name }`, `Range` and `TooLarge`. The JSON codes are `control.kind`, `control.emergency-stop`, `control.name`, `control.text`, `control.display`, `control.error`, `control.trait`, `control.value`, `control.writer`, `control.range`, `control.too-large`, and `control.invalid` for a problem added later.
+- **IC-12 (M).** `manyui-document/1` shall gain the type `control`. Its fields come in the order of the model. `display` and `error` are written only when present, `confirm` only when true, and `ranges` only when not empty. A document without a control shall encode byte-identically, and an older decoder refuses one that has a control (`deny_unknown_fields`):
+
+```json
+{"type": "control", "id": "pump", "kind": "toggleswitch", "name": "Pompe P-101",
+ "text": "en marche", "enabled": true, "confirm": true,
+ "traits": {"value": true, "orientation": "horizontal"}}
+{"type": "control", "id": "setpoint", "kind": "knob", "name": "Consigne de niveau",
+ "text": "60 %", "display": "60 %", "enabled": true,
+ "traits": {"value": 60, "min": 0, "max": 100, "step": 5, "unit": "%"}}
+```
+
+## 5. Intents
+
+```rust
+struct ControlIntent {
+    screen_id: String,
+    revision: Option<u64>,
+    widget: String,
+    change: ControlChange,
+}
+
+enum ControlChange {
+    Press,                 // push button
+    Set(ControlValue),     // the value asked for, absolute
+    Typed(String),         // number entry: the text as typed, parsed by the host
+}
+
+enum ControlValue { Bool(bool), Position(String), Number(f64) }
+```
+
+**Checks**
+- **IC-13 (M).** `Document::check_control_intent(&intent)` shall check the following, in the manner of `check_entry_intent` and `check_item_intent`:
+  - the screen (`StaleScreen`) and the revision (`StaleRevision`);
+  - that the widget is a control of the body (`UnknownWidget`) and enabled (`Disabled`). A selector that is `keyed` and `locked` counts as disabled;
+  - that the change fits the kind (`UnsupportedAction`): `Press` for a push button only; `Set(Bool)` for a switch; `Set(Position)` for a selector; `Set(Number)` for a number; `Typed` for `numericentry` only;
+  - for `Set(Position)`, that the position is one of `positions` (`InvalidValue`);
+  - for `Set(Number)`, that the number is finite (`InvalidValue`) and within `min..=max` (`OutOfRange`). Where `step` > 0, it shall also be `min`, `max`, or within 1e-9 × (`max` − `min`) of `min + k × step` for an integer `k` (`OffStep`);
+  - for `Typed`, the text rule of IC-15 (`InvalidText`).
+
+  `IntentError` gains `InvalidValue`, `OutOfRange` and `OffStep`. A renderer checks before it sends. The host checks again on receipt, against the document it showed, then decides.
+- **IC-14 (M).** Every control intent shall be bound to its revision. Unlike text edits (MUI-048 §4), a change is absolute: it names the value asked for. So it never composes, and repeating one does no harm. A switch pressed twice before the answer asks for the same value twice.
+
+**The value the person typed**
+- **IC-15 (M).** `Typed` shall carry the text the person entered in a renderer that has no number parser of its own (raster, TUI). It shall be 1 to 64 bytes, with no control character, line break or bidirectional control. The host parses it in its own locale (a decimal comma or a full stop, a unit, a `value_labels` name). It answers with the new value, or with an `error`. Renderers never parse a number from text, since the locale is the host's, as is the `display` text it parses back.
+- **IC-16 (M).** The keypad draft, like an input method's composing text (MUI-048 §4), shall be the renderer's. It is drawn and spoken as typed, and never enters the document or an intent until Enter. Escape drops it.
+- **IC-17 (M).** Where the web library parses the number itself (the keypad), the component shall send `Set(Number)`. Before checking it, the component snaps the number to the step grid by the library's own rule (`snap`), since the keypad does not snap. A number outside `min..=max` shall not be sent: the component shows and speaks `Labels::refused` beside the control (IC-32).
+
+**JSON**
+- **IC-18 (M).** `manyui-intent/1` shall gain the event `control`, with the change as `"press"`, `{"set": true}`, `{"set": "AUTO"}`, `{"set": 65}` or `{"typed": "62,5"}`. The decoder maps the JSON type of `set` to `ControlValue`, and core checks it against the kind:
+
+```json
+{"type": "control", "version": "manyui-intent/1", "screen_id": "station", "revision": 12,
+ "widget": "pump", "change": {"set": false}}
+```
+
+**The host answers; the control shows the host's value**
+- **IC-19 (M).** The host shall answer every control intent with exactly one new document: a new revision of the same screen (accepted, clamped or refused, even when nothing changed), or the confirmation screen of IC-25. It shall never answer several intents with one revision. Renderers count their intents in flight as for text edits (MUI-048 §4), with the same caveat about other revisions sent in between.
+- **IC-20 (M).** A control shall always be drawn from the document: the host's value, lamp and text. No renderer draws a value it asked for and has not yet received. The pressed look while a pointer or key is held is allowed. It is a press, not a value, and it ends at release.
+- **IC-21 (M).** While a control's intent is unanswered, the renderer shall hold:
+  - further changes of the same control are coalesced: only the latest is kept, and it is sent on the answer's revision once that is drawn, after being checked again against it. It is dropped if the check fails, or if it equals the host's value;
+  - other intents are held as MUI-048 §4 holds them. Cancel and interrupt are never held.
+
+  **(S)** When an intent stays unanswered for more than 200 ms, the control shall be drawn **pending**. The mark is a renderer's (raster: a dashed outline and `Labels::pending`, « en attente »; web: `aria-busy` and a badge; TUI: the suffix ` …` and `Labels::pending` in the hints), with the host's value still drawn. Pending is a draw-time parameter, like composing text, never in the document, so goldens pin it. With an in-process host the answer comes first and nothing flickers.
+- **IC-22 (M).** A refusal shall be shown by the host's answer. The value stays as it was, and `error` says why. Renderers draw the error under the control with the warning prefix and give it as the control's description. It is spoken once, when it appears or changes. Where the answer leaves the value unchanged with no `error`, speech says `Labels::refused` (MUI-048 §5).
+
+**Rate**
+- **IC-23 (M).** A renderer shall send at most one intent in flight per control (IC-21). It sends no more than `update_rate` per second (the contract's default is 30), and never more than 30 per second, whatever the trait says. The last value of a drag, a key repeat or a wheel turn is always sent, as the held value of IC-21. One drag therefore gives at most 30 intents per second, and with a slow host one per answer.
+- **IC-24 (M).** A renderer shall send no intent while its document is stale:
+  - no frame of it is on screen (the gate is closed, MUI-022);
+  - a newer document has arrived but has not been drawn;
+  - its screen has been replaced.
+
+  Held values are dropped when a new `screen_id` arrives. **(S)** While the host marks the document offline (MUI-062), no intent is sent either.
+
+**Confirmation**
+- **IC-25 (M).** Where a control has `confirm`, the change shall be a request for confirmation, never the command:
+  - `check_control_intent` returns `Ok(ControlCheck::Confirm)` instead of `Ok(ControlCheck::Direct)`, a `#[must_use]` value, so that a host cannot overlook it;
+  - the host answers with a confirmation screen, as for destructive actions (MUI-007, MUI-031). It names the control, the equipment and the current and requested values. Back is its first choice, and only its confirm choice is the command;
+  - the control keeps the host's value until then;
+  - renderers mark a `confirm` control: its description adds `Labels::asks_confirmation`, and the raster draws a small mark that is more than colour;
+  - `confirm` shall be refused on a knob (`control.confirm`). A confirmed setpoint uses `numericentry`, whose value is committed once.
+
+**Keys and pointer, in every interactive renderer**
+- **IC-26 (M).** When a push button or a switch has the focus, Space or Enter shall press it on release. An auto-repeated key shall be ignored (MUI-022). A pointer press then release inside it gives the change, and a release outside cancels it. A selector moves one position with the arrows, and to the ends with Home and End. A number moves one step with the arrows (one hundredth of the span when `step` is 0) and ten steps with Page Up and Page Down, from the **host's** value.
+- **IC-27 (S).** The wheel shall change a knob only while it has the focus, as the library does, so that scrolling the body never turns a knob.
+- **IC-28 (M).** A focus that a revision moves shall never act (MUI-024, MUI-029). Keys of an input method's composition shall be ignored (MUI-022).
+
+## 6. Renderers
+
+### 6.1 `web`
+
+- **IC-29 (M).** For each control, the component shall give the library an AFM model whose writes are translated into intents instead of being applied:
+  - `get` returns the document's traits only. The model never changes its own state, and never fires a change event for its own writes: it waits for the host's revision, which goes through `update` as in stage 1;
+  - `set(name, value)` records `value` in a write buffer when `name` is `value`, and ignores every other name, `_pressed` and `_seq` included;
+  - `save_changes()` turns the buffer into at most one change (a push button's write into `Press`), checks it against the document shown (IC-13), and holds or sends it (IC-21, IC-23, IC-24). The library's own rate limit still runs before it;
+  - `send` stays a silent no-op. These kinds send no message;
+  - none of these methods ever throws, and the model holds no header, callback or engine of the host (stage 1).
+- **IC-30 (M).** The component shall write the traits the kind decides:
+  - `mode: "control"`, `disabled: !enabled`, `confirm: false`, `confirm_delta: null`, `_heartbeat: 0` and `_session: ""`;
+  - for a push button, `mechanical_action: "latch_when_released"` and `value: false`;
+  - for a switch, `mechanical_action: "switch_when_released"`;
+  - for a selector, `spring_return: []`;
+  - for a knob, `entry: false`.
+- **IC-31 (M).** Isolation (stage 1 §3, re-examined):
+  - the pinned bundle the host serves still runs in the page realm;
+  - any other module runs in the sandboxed frame. There its `set` and `save_changes` reach the component only as `postMessage` data, translated and checked the same way;
+  - in both cases, library code can call `set` at any time with any value, so its writes are never trusted. The core check and the rate bound apply to every write, and the host authorises every intent (IC-45).
+- **IC-32 (M).** The component shall draw, outside the library's container, the pending badge and `aria-busy` (IC-21), the error with `aria-describedby` (IC-22), and the local refusal of IC-17. The library's arming and its stale badge never show, since the component turns both off.
+- **IC-33 (S).** Headless Chromium tests shall cover:
+  - a press, a toggle, a selector move, a knob drag and a keypad entry, each giving exactly the intents expected;
+  - a drag on a host that answers late, giving at most one intent in flight and the last value;
+  - a module calling `set` in a loop, staying bounded;
+  - all of it under the strict CSP of stage 1.
+
+### 6.2 `manyui-raster` (KMS, `manyui-desktop`)
+
+- **IC-34 (M).** The raster shall draw each kind natively in the scheme's colours, with its state always written as text, so that colour is never the only cue:
+
+| Kind | Drawing | Minimum box at scale 1 |
+|---|---|---|
+| `pushbutton` | a button as for MUI-052, rectangular or round (`shape`), a lamp ring when `lamp` is not null, the state in text | 96 × 48 |
+| switches | a lever, a rocker or a slide, with its two ends labelled by `text` words, not by colour | 96 × 48 |
+| `selectorswitch` | a dial with the position labels around it, and a pointer | 160 × 120 |
+| `knob` | an arc scale with ticks, ranges by role, a pointer, and the value as text | 160 × 160 |
+| `numericentry` | a value box with the `display` or the draft, and − and + buttons | 200 × 48 |
+
+  A control narrower than its minimum shall be drawn in its text form (§6.4) in a box, still operable. That is a per-control fallback, never a refused frame, reported like an instrument's.
+- **IC-35 (M).** Every change shall go through the gate (MUI-022) as an action (`KeyKind::Action`): it is accepted only on the presented frame. While no frame is presented, a drag move or a key held by the gate (`UnseenFocus`) is kept as the latest held value, and sent once the frame is presented (IC-21). A pointer press focuses the control.
+- **IC-36 (M).** Knob drag: a vertical drag of 200 px at scale 1 shall sweep the whole span. The value is computed from the drag's start on the host's value, snapped to `step` and clamped. The angle of the pointer is not used, so that a press near the centre never jumps.
+- **IC-37 (M).** On KMS there is no input method and no touch: keys come from xkb, and the pointer is required (MUI-052).
+
+### 6.3 Desktop accessibility
+
+- **IC-38 (M).** `manyui-raster` shall give each control an accessibility node, and gui-desktop shall map it as follows:
+
+| Kind | AccessKit role | State | Actions |
+|---|---|---|---|
+| `pushbutton` | `Button` | the lamp, if any, in the description | `Click` gives `Press` |
+| switches | `Switch` | `toggled` from `value` | `Click` gives `Set(!value)` |
+| `selectorswitch` | `RadioGroup`, with one `RadioButton` per position | the current one checked | `Click` on a position gives `Set(position)` |
+| `knob` | `Slider` | `numeric_value`, min, max, step, and the value text as drawn | `Increment` and `Decrement` give `Set(value ± step)`; `SetValue` is refused |
+| `numericentry` | `SpinButton` | as the knob, the draft as its value text while one is typed | `Increment`, `Decrement`; `SetValue` with text gives `Typed` |
+
+  Every node has `name` as its name. Its description is `text`, then the error, then `Labels::asks_confirmation` where there is one. It is disabled when not enabled, and busy while pending. These controls take focus, so the stage-1 rule of no value interface does not apply to them. Whether Orca reads a focused `Slider` and `SpinButton` correctly is checked in the same VM test.
+- **IC-39 (S).** Speech, as for text entries (MUI-048 §5): on focus, the name, the role, the state, then the error. After a change, it speaks only when the host's document arrives, saying the new state, never from the key.
+
+### 6.4 TUI, cells, line mode, `webterminal`
+
+- **IC-40 (M).** Text renderers shall draw a control as an ordinary ManyUI control holding `{name}{separator}{text}`:
+  - a push button as a focusable button row;
+  - a switch as a two-state choice row;
+  - a selector as a row whose arrows move between positions;
+  - a number as an entry.
+
+  The error is drawn on the next line as a `Warning`. The keys of IC-26 give the **same** `ControlIntent`, never a `Select` or an `EntryIntent`. `DocumentKey` and `Outcome` gain `Control`. Controls are focus zones in document order with the entries, and the terminal cursor is placed on the focused one (MUI-048 §5).
+- **IC-41 (M).** On a focused `numericentry`, digits, signs and decimal marks shall start a draft, drawn in reverse video. Enter sends it as `Typed`, Escape drops it, and Up and Down step from the host's value. A knob takes no draft.
+- **IC-42 (S).** Line mode shall number each push button, each switch and each selector position after the choices, so that no number names two things (MUI-031). Selecting a number gives the control's intent. Numbers are shown as text only: line mode cannot edit, as for text entries.
+- **IC-43 (M).** `webterminal` shall stay `manyui-tui` over a buffer: its controls are the TUI's, with the same intents.
+- **IC-44 (M).** Until a text renderer's stage is done (§8), it shall refuse a document holding a control with an explicit error that names no content (MUI-010), never a partial drawing.
+
+## 7. Security
+
+- **IC-45 (M).** Every intent shall be checked twice, by the renderer before it sends and by the host on receipt (IC-13), and authorised by the host (MUI-007). Neither the library's code nor a renderer's check grants anything. A pinned bundle in the page realm can make credentialed requests itself, so the pin and review of stage 1 remain the defence against it. The gate is the path for intents, not a sandbox.
+- **IC-46 (M).** The number of intents shall be bounded by IC-21 and IC-23, whatever the module calls and however fast the pointer moves.
+- **IC-47 (M).** No intent shall be sent while the document is stale (IC-24). An intent's revision binds it to what was drawn (MUI-027).
+- **IC-48 (M).** A control shall never hold private or secret data. Its name, text, display, error and traits are public (MUI-018), and so is a `Typed` text. A product shall never use a `numericentry` for a PIN or a code: it uses `SecretEntry` (MUI-047). The renderer cannot check this; the product's review does.
+- **IC-49 (S).** A refusal logged by a renderer or a host shall name the widget, the kind and the problem, never the value or the typed text (MUI-010).
+
+## 8. Order
+
+1. This specification, reviewed by Installer, KmsConsole, DesktopApp, ClusterConsole and the web adopter.
+2. `manyui-core` and `manyui-json` (Installer's review): `Widget::Control`, the extended table, the `emergencystop` refusal for instruments and controls, `check_control_intent`, `ControlCheck`, the document type and the `control` event, and their schemas. Text renderers refuse controls explicitly (IC-44). Line and TUI goldens do not change.
+3. `manyui-raster`: drawings, keys and pointer through the gate, held drags and the pending mark, with goldens in both schemes (on the build machine). Then gui-desktop: AccessKit and the Orca run.
+4. `web`: the translating model, the traits of IC-30, the pending and error marks, and the headless tests of IC-33.
+5. `manyui-tui`, `manyui-cells`, `manyui-cli` and `webterminal`: the text forms and keys of §6.4.
+6. The playground: the PackML example switches from ManyUI buttons to control instruments (Start, Stop and Reset as push buttons, the mode as a selector, a speed setpoint as a knob, with `confirm` on Stop), and the pump-station example application gains its setpoint as a `numericentry`.
+
+## 9. Open questions
+
+**Installer (`manyui-core`)**
+1. A new `Widget::Control` (proposed), or the control kinds in `Widget::Instrument` with `mode: "control"`. A separate variant keeps stage 1's code and the read-only web model unchanged, and gives `enabled`, `confirm` and `error` a place without adding fields to an existing variant.
+2. Absolute changes bound to their revision (IC-14), or relative steps that compose like text edits. With coalescing, fast keys on a slow host give one step per answer.
+3. `ControlCheck::Confirm` returned by the check (IC-25), or a plain flag the host reads.
+4. `Typed` parsed by the host (IC-15), or a parser in core with an explicit decimal mark.
+5. One count of intents in flight per screen shared by entries and controls, or one per widget.
+
+**KmsConsole (KMS input)**
+1. The drawings and minimum boxes at 1024 × 768.
+2. The knob's vertical drag of 200 px, and the wheel only on focus.
+3. Drags held by the gate as the latest value (IC-35).
+4. The pending mark after 200 ms, as a draw-time parameter.
+
+**DesktopApp (desktop)**
+1. The roles of IC-38, in particular `RadioGroup` for the selector where the library uses a slider.
+2. Whether AT-SPI passes `Switch`'s toggled state (accesskit_atspi_common drops some states).
+3. Whether `SetValue` on a `SpinButton` should give `Typed`.
+
+**ClusterConsole (`web`)**
+1. Whether the page realm is still acceptable for a pinned bundle that now emits intents, or controls should always run in the frame.
+2. The translating model of IC-29.
+3. The library's own local state: the `<select>` pick shown for one frame, the pressed look, and the Knob's entry turned off.
+
+**The web adopter**
+1. On a phone, a knob's drag against page scrolling. The library uses pointer capture, but not `touch-action` on the knob.
+2. Whether its pilot needs controls at all.
+3. Whether the pending badge is visible enough.
+
+## 10. References
+
+- [Instruments](instruments.md) (MUI-056 stage 1): the model (§2), the web host and its read-only model, isolation (§3), safety (§4) and the kinds (§5).
+- [Text entry](text-entry.md) (MUI-048): edits, holding and answers (§4), drafts and IME, speech (§5).
+- [Actions and options](choice-actions.md) (MUI-051) and [Secret entry](secret-entry.md) (MUI-047).
+- [Specification](../specification.md): MUI-004, MUI-007, MUI-010, MUI-018, MUI-022, MUI-027, MUI-031, MUI-052, MUI-062.
+- The library's [safety notice](https://anywidgetinstruments.github.io/anywidget-instruments-industrial/safety/).
