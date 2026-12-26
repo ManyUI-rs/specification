@@ -23,7 +23,7 @@ Options and actions drawn as list rows are radio rows. The list's cursor is the 
 - **CA-03 (M).** OK and Enter in a text entry shall never act on an action: an action acts only from its own list, or as a button.
 - **CA-04 (M).** A button (an action drawn as one) shall keep its own rule: filled and ringed while focused, never a radio mark.
 
-The full rule, with the first frame of a screen and the reveal before acting, is in [the KMS graphical renderer](kms-graphical-renderer.md), section 6.4 (KG-06 to KG-08b).
+The full rule, with the first frame of a screen and the reveal before acting, is in [the KMS graphical renderer](kms-graphical-renderer.md), section 6.4 (KG-06 to KG-08d). A cursor a revision moved is not acted on, nor marked, until a press confirms it (KG-08d).
 
 ## Model
 
