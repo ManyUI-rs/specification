@@ -53,7 +53,8 @@ The decoder refuses an action that names no choice of the body (code `action`). 
 ## Adapters
 
 - `manyui-raster`: as in the rule above.
-- The TUI, the cells, the line output and the browser adapters already draw every choice as a row, and ignore the marks.
+- The TUI, the cells, the line output and `webterminal` already draw every choice as a row, and ignore the marks.
+- `web` (branch `rtl-fixes`, 2026-12-26) draws every choice as a button that acts on its click, as before, and draws no action apart. It follows CA-01 to CA-03 for OK and Enter in a text entry (MUI-052): they act on the screen's target, the first enabled choice, kept by ID across revisions while it is enabled; they never take an action, which acts only by its own click (CA-03: on a screen marked OK whose target is an action, Enter in a text entry does nothing, refused as `action`, as the raster's cursor on an action row); and a target a revision moved by itself is confirmed by the next Enter or OK before one acts (KG-08d). The choice they would take now is marked with a dot and bold and `aria-current="true"`, by the same predicate, so that an action is never marked (CA-02), nor a moved target before it is confirmed. OK is drawn only on a screen without actions; an action keeps its button's own rule (CA-04).
 
 ## What a product emits
 
