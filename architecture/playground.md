@@ -5,7 +5,7 @@ SPDX-License-Identifier: MIT
 
 # Playground and examples on the website (MUI-067)
 
-Status: **draft** (the owner, 2026-12-25: an editor on https://manyui-rs.github.io/ with the TOML code on one side and the view on the other, with a tab per kind of interface, and examples of interfaces in TOML), reviewed by ClusterConsole, KmsConsole, Installer, DesktopApp and a web adopter (a notes application), findings folded in, not implemented. It depends on MUI-066 (document templates). Reviewers: DesktopApp (raster and desktop look), ClusterConsole (web), KmsConsole (raster on KMS), Installer (that nothing here touches the trust path).
+Status: **draft** (the owner, 2026-12-25: an editor on https://manyui-rs.github.io/ with the TOML code on one side and the view on the other, with a tab per kind of interface, and examples of interfaces in TOML), reviewed by ClusterConsole, KmsConsole, Installer, DesktopApp and a web adopter (a notes application), findings folded in, not implemented. It depends on MUI-066 (document templates). Amended on 2026-12-26 with simulated hosts (section 3, PG-40 to PG-49) and the PackML example (PG-20), at the owner's request (a PackML example whose commands change the machine's state as a real PLC would); this amendment is a draft, not yet reviewed. Reviewers: DesktopApp (raster and desktop look), ClusterConsole (web), KmsConsole (raster on KMS), Installer (that nothing here touches the trust path).
 
 ## 1. Why
 
@@ -22,6 +22,7 @@ Someone discovering ManyUI-rs should see within a minute what one document gives
   - **JSON**: the `manyui-document/1` document, as a host would send it.
 - **Below the view: the intents.** What the person does in the view (a choice, a key on a row, an edit) is shown as the `manyui-intent/1` event the host would receive. Nothing is executed (MUI-004).
 - **Examples**: a gallery (PG-20). Each opens in the editor.
+- **A simulated host**, for an example that opts in (PG-40): the page then also acts as that example's host, a small machine simulated in the page, such as a PLC under the PackML state model, so that a command changes the screen as a real host would. It has a control to run it again, and it stops when the source is edited.
 
 ## 3. Requirements
 
@@ -56,6 +57,7 @@ Someone discovering ManyUI-rs should see within a minute what one document gives
   - instruments (a tank, a gauge, a LED);
   - a screen in Arabic or Hebrew, right to left (MUI-057);
   - a notice screen;
+  - a supervisory screen of a fictitious packaging machine after the PackML state model (ISA-TR88.00.02): its state as a status and a stack light in the usual PackML colours, the unit mode (Production, Maintenance, Manual) as choices, the speed as a gauge with a setpoint entry, good and rejected packs and availability as KPI tiles, the batches completed as a seven-segment display, and the nine PackML commands (Reset, Start, Stop, Hold, Unhold, Suspend, Unsuspend, Abort, Clear) as actions, each enabled by a parameter so that the host enables exactly the commands the state allows. Its values are Idle, with Execute, Held and Aborted variants, and its host is simulated in the page (PG-40). It has no emergency-stop control, and its description and its footer say that a real emergency stop is hard-wired (PG-48);
   - a notes application, in French (`lang`) with fictitious notes (A, B, « Idées », « Plan », tags projet, été), in several screens that share one vocabulary, so the gallery also shows how a real product is cut into documents:
     - the workspace: a header with the vault's name and kind (plain or encrypted); an explorer, folders first then notes, without the `.md` suffix, with a search field holding a value and the tree already filtered (filtering as one types is the host's work); the open notes as a small table with a « modified » mark, until a tabs widget exists; the selected note's text marked untrusted (MUI-043), since it is the person's content; beside it the outgoing links in three fixed groups (notes, vault files, links that lead nowhere), each with a count, and nested tags (projet, projet/plan) with end-aligned counts; a status line with the save state on one side and the counts (« 5 mots · 25 caractères ») on the other;
     - a quick switcher: a text entry above a windowed table of matching notes (name and folder) and a shortcut hint (MUI-048, MUI-061);
@@ -65,10 +67,25 @@ Someone discovering ManyUI-rs should see within a minute what one document gives
     - closing a note with unsaved changes: a confirmation whose default keeps the draft;
     - deleting a vault: a destructive confirmation (MUI-042) naming the vault and advising an export first, whose default does not delete;
     - the results of a saved view: a list with filter and sort, each row opening a note.
-- **PG-21 (M).** The gallery's templates shall be the same files as fixtures in `manyui-template`'s tests, checked and filled in its CI, so that no example on the site can stop working without a test failing.
+- **PG-21 (M).** The gallery's templates shall be the same files as fixtures in `manyui-template`'s tests, checked and filled in its CI, so that no example on the site can stop working without a test failing. **(S)** The copies may come from a later `manyui-rs` revision than the page engine's pin, so that a new example needs no new pin for every module, only where that revision descends from the pin and changes nothing the page engine builds from (the workspace's manifest and lock, and the crates but for `manyui-template`'s tests); the site's copying script checks it, and the page shows both revisions (PG-02).
 - **PG-22 (S).** Each example should open in the playground in one click, and its TOML should be copyable as is.
 
 - **PG-23 (S).** Line mode should be shown in a monospace `pre` that keeps the bidi isolation `manyui-cli` emits. A browser may order isolates in a `pre` differently from a terminal; the right-to-left example shall be checked in this view, and any difference noted on the page.
+
+**Simulated hosts**
+
+The page is the host of what it draws (PG-03). For most examples it only shows intents. An example may instead have a small host simulated in the page, such as a PLC under the PackML state model, so that a person sees a command change the machine's state as a real host would answer it. It is a demonstration of the host contract, never a model of a real machine's safety.
+
+- **PG-40 (M).** Where an example's entry in the gallery's index names a simulation, the page shall act as that example's simulated host while the example is open. No other example, no shared link (PG-15) and no template typed by the person shall start one.
+- **PG-41 (M).** The simulated host shall be deterministic: the same commands, given at the same steps, shall give the same states, values and revisions. It shall use no random number, and its timers shall only decide when a step happens, never what it does.
+- **PG-42 (M).** When an intent from any view (Web, Web terminal, Raster) names one of its commands, the simulated host shall check it against its own state, not the screen shown, which may be out of date. If the command is allowed, the host shall apply it. If it is not, the page shall answer it with a refusal note in the intents pane, naming the command and the state, and shall leave the screen unchanged.
+- **PG-43 (M).** The simulated host shall change the screen only by writing the template's parameters into the edited-values overlay (PG-03): values read as any values are (TP-15) and filled and checked by the page engine as any document (TP-20). It shall never rewrite the Values text or the template, build a document itself, or touch a secret entry (PG-13).
+- **PG-44 (M).** When the simulated state changes, the page shall fill exactly one new revision of the screen, as the host contract asks of a host. A step that changes nothing the screen shows shall give none, and a refused command none.
+- **PG-45 (M).** When the person edits the template or the Values, presses Reset, opens another example or opens a shared link, the page shall stop the simulated host and all its timers. **(S)** The page should offer a control to run it again ("Run the simulated PLC"), which starts it from the Values text.
+- **PG-46 (M).** The simulated host shall run entirely in the page: it shall open no connection, send nothing anywhere and store nothing (PG-10). **(W)** No connection to a real controller or field protocol (OPC UA, Modbus, MQTT) in the playground.
+- **PG-47 (M).** When the simulated state changes, the page shall announce the new state through its live region, at most once per change, in place of its "no errors" announcement; a refusal shall be announced once too. The simulation's status and its control shall be reachable with the keyboard (PG-35).
+- **PG-48 (M).** A simulated host shall never be presented as a safety function. An example that has one shall have no emergency-stop control, and its description and its screen shall say that a real emergency stop is hard-wired, outside any HMI (MUI-056, section 4). The page shall present it as a supervisory mock-up.
+- **PG-49 (S).** The PackML example's host should follow ISA-TR88.00.02: its 17 states and 9 commands; the acting states ending with state complete, Execute ending with state complete when its batch is made; Stop allowed from every state but Stopped, Stopping, Aborting, Aborted and Clearing; Abort from every state but Aborting and Aborted; Clear from Aborted to Clearing to Stopped; Reset from Stopped or Complete to Resetting to Idle; Start from Idle to Starting to Execute; Hold and Unhold, Suspend and Unsuspend through their acting states; and the unit mode changing only where no batch is under way, Manual allowing no Start. Its delays should be configurable, about 1 s per acting state and one simulated second per second in Execute, Held and Suspended. The gallery's tests should check that each of its values enables exactly the commands its state allows, and the browser check should go through Start, Hold and Unhold, Abort, Clear and Reset, a refusal, the announcements and the stops. **(C)** Other examples could have simulated hosts later, such as the instruments' pumping station.
 
 **Build and site**
 - **PG-30 (M).** The playground shall be static files in the `manyui-rs.github.io` repository (MIT): HTML, CSS, TypeScript built with Bun (as MUI-036 builds `web`), and the WebAssembly modules. There is no server-side code.
@@ -90,6 +107,7 @@ Someone discovering ManyUI-rs should see within a minute what one document gives
 2. The gallery's templates as fixtures, alongside MUI-066 stage 1.
 3. The page with the Template, Values, Web and JSON tabs.
 4. The Web terminal, Line mode and Raster tabs, then Share.
+5. Simulated hosts (PG-40 to PG-49), with the PackML example's PLC.
 
 ## 6. Questions for review
 
