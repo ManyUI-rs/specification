@@ -199,7 +199,7 @@ MUI-055 said the renderer never stores the strokes. That stays: the cache holds 
 Requirements use EARS. Priorities use MoSCoW, as in 6.4.
 
 - **SC-01 (S).** Where the host turns the stroke cache on, the renderer shall keep, for each drawing area of a public frame, the area's pixels after all its strokes but the last (the stroke being drawn). On a later public frame whose earlier strokes are unchanged (SC-03), it shall start the area from those pixels and paint only the strokes after them. The cache is off by default, and the host turns it on for screens that show a new document on each pen frame.
-- **SC-02 (M).** The renderer shall keep only derived pixel data, as its canvas does, and a keyed fingerprint of the strokes those pixels hold. It shall never keep the strokes, their points or the document.
+- **SC-02 (M).** The renderer shall keep only derived pixel data, as its canvas does, and a keyed fingerprint of the strokes those pixels hold. It shall never keep the strokes, their points or the document. The kept pixels shall stay in the renderer's memory only: never written to a file, never sent, never exposed through the public API, and never given to assistive technology (Sketcher's constraint).
 - **SC-03 (M).** The renderer shall use an area's kept pixels only when everything that decides them is what they were painted with:
   - the area's widget ID, its place on the canvas, its clip and the scroll offset;
   - the scale (the line widths), the ink and the scheme;
