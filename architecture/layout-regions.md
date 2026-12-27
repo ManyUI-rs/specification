@@ -226,7 +226,7 @@ text = { param = "status" }
 - **A. A new `Widget::Region`.** Rejected: every renderer would have to refuse it until it draws it (CR-02), whereas a mark on a group falls back to today's drawing (LR-14), and marks keep CR-07.
 - **B. Grid areas or sizes in the document** (a CSS grid template, pixel widths). Refused by §2.10: they are layout, which breaks the TUI and line mode and the width classes.
 - **C. A status region apart from the footer.** Rejected: the footer is already pinned and always shown whole. A second bottom part would compete with it for the last lines of a terminal.
-- **D. The split as a view event outside intents**, as §2.9.6 sketched. Possible. An intent gains core's check and the gate's rule on the presented frame (MUI-022), at the cost of a new event type that is never held (LR-27). Left to the owner (§12, question 2).
+- **D. The split as a view event outside intents**, as §2.9.6 sketched. Rejected by the owner (2026-12-27, §12, question 2): an intent gains core's check and the gate's rule on the presented frame (MUI-022), at the cost of a new event type that is never held (LR-27).
 - **E. The extent in per mille** of the shared width, as the first draft had it. One unit everywhere, but a sidebar would then grow with the window, which file managers do not do. Replaced by logical pixels for graphical renderers and columns for the TUI, `Main` taking the rest (FileManager's answer, 2026-12-26). Per mille would be the fallback only if a single unit were needed everywhere, and then with a minimum size.
 - **F. One window per pane** (MUI-065). It loses the side-by-side screen, and text renderers have no windows.
 - **G. Routed views and MUI-044 only.** The console engine's navigation sidebar belongs to `manyui-app` routes. FileManager is not a console engine, and a preview pane is not navigation. Regions give MUI-044's "navigation sidebar" and "list beside its detail" a meaning in `manyui-core`; `manyui-app` can map its navigation onto `Navigation` later.
@@ -244,8 +244,8 @@ text = { param = "status" }
 ## 12. Open questions
 
 **The owner**
-1. Does a split hint in the document stay within "no layout in documents" (§2.9.6's open question)? This draft says yes: it changes no meaning, text renderers may ignore it, and the renderer clamps it. Since FileManager's answer, the hint is a width in logical pixels (columns in the TUI) for a sidebar, never for `Main` (LR-07).
-2. The split as an intent that is never held (LR-27), or as a view event outside intents (alternative D)?
+1. ~~Does a split hint in the document stay within "no layout in documents" (§2.9.6's open question)? This draft says yes: it changes no meaning, text renderers may ignore it, and the renderer clamps it. Since FileManager's answer, the hint is a width in logical pixels (columns in the TUI) for a sidebar, never for `Main` (LR-07).~~ Answered by the owner (2026-12-27): yes. A split hint is allowed: it changes no meaning, the renderer clamps it, and text renderers may ignore it (LR-07, LR-28).
+2. ~~The split as an intent that is never held (LR-27), or as a view event outside intents (alternative D)?~~ Answered by the owner (2026-12-27): an intent, `SplitIntent`, checked by core and sent through the gate on the presented frame, never held (LR-27). Alternative D is rejected.
 
 **Installer (core, JSON, TUI, line mode)**
 3. ~~Line mode numbers the active region only (LR-37). How does a person make another region active: a new line command such as `:region` (a change to the approved line syntax), a numbered list of regions in two steps as IA-22 does for commands, or a choice the host puts in the footer?~~ Answered by Installer (2026-12-26): the numbered list in two steps, as IA-22 does. It keeps the approved line syntax and numbers unique on screen (MUI-031), and it is accessible; a footer choice would make every host reimplement it. LR-37 changed.
