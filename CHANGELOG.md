@@ -4,6 +4,7 @@
 
 ### Added
 
+- MUI-070, Installer's review of step 2: LR-17 says that a host's focus takes precedence over the first focus in `Main`, and that a host whose `Main` holds a destructive or irreversible choice gives its own focus, since choices carry no destructive mark. Assisted-by: AI.
 - MUI-070, the owner's answers (2026-12-27): a split hint in the document is allowed, clamped by the renderer and ignored by text renderers (§12, question 1); a resized split reaches the host as a `SplitIntent`, never held (LR-27), and the view event outside intents (alternative D) is rejected (§12, question 2). Assisted-by: AI.
 - MUI-068, Installer's review of stage 3c: MK-15b, under the kitty protocol Ctrl with Shift is received only with a function key, Delete or Insert; the Caps Lock rules and one shortcut per revision stay; a late query answer is dropped, never typed; a terminal that answers neither query is not asked again. Assisted-by: AI.
 - MUI-068, Installer's review of stage 3a: MK-12a, at most one shortcut outcome per revision in `manyui-tui` without a keyboard protocol, since a held key repeats as presses (IA-15); MK-12, a screen binding both a bare letter and Shift with it receives neither in a legacy mode, since Caps Lock swaps them. Assisted-by: AI.
