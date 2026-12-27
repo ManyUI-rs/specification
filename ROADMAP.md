@@ -92,6 +92,10 @@ On 2026-12-26 FileManager, a file manager on `manyui-core`, `manyui-tui` and `ma
 
 On 2026-12-26 FileManager, a file manager on `manyui-core`, `manyui-tui` and `gui-desktop`, relayed by Installer, asked for a sidebar of places, a path bar, a preview pane and a status bar with draggable splits, and for icons, thumbnails and a grid view of its files. The owner asked for two drafts: layout regions (MUI-070, [layout regions](architecture/layout-regions.md)) and row icons, thumbnails and grid views (MUI-071, branch `icons-grid-views`). Order for MUI-070: specification (Installer, FileManager, then DesktopApp, KmsConsole and ClusterConsole), core and JSON with every renderer drawing regions stacked, the TUI's arrangements and F6, raster and desktop splits with landmarks, `web`, templates, then FileManager's pilot.
 
+## FileManager: waking the event loop
+
+On 2026-12-27 FileManager asked (its request R10) that a background task, such as a directory listing, a copy's progress or a thumbnail's decoding, can wake the loop of `manyui-desktop` and `manyui-tui`, so that the host shows a new document without polling. The owner approved it as a draft: MUI-074 ([waking the event loop](architecture/event-loop-waker.md)). A `Waker` in `manyui-core` carries no data and is never an input: it only makes the loop return to the host, wakes coalesce, and a wake after the loop has ended does nothing. Line mode, `web` and `webterminal` are won't this time. Order: the specification (Installer and FileManager, then DesktopApp), `manyui-tui` and `manyui-desktop` with their tests, then FileManager's pilot.
+
 ## Browser adapters
 
 On 2026-12-12 the owner asked for `web` and `webterminal`, with the ClusterConsole console's treemaps as the first use. `webterminal` is a console-style renderer local to the page. Proposed order, after the core types for `Tree`, `Table` and `Tiles`:
