@@ -5,7 +5,7 @@ SPDX-License-Identifier: MIT
 
 # Waking the event loop from a background task (MUI-074, draft)
 
-Status: **draft (approved as a draft by the owner, 2026-12-27)**, asked by FileManager (its request R10). To be reviewed by Installer (`manyui-core`, `manyui-tui`) and FileManager, then by DesktopApp (`manyui-desktop`). Not implemented. Requirements WK-01 to WK-41. Drafted on 2026-12-27.
+Status: **draft (approved as a draft by the owner, 2026-12-27)**, asked by FileManager (its request R10), reviewed by FileManager (2026-12-27). Installer's review (`manyui-core`, `manyui-tui`) and DesktopApp's (`manyui-desktop`) are pending. Not implemented. Requirements WK-01 to WK-41, with WK-05a and WK-18a. Drafted on 2026-12-27.
 
 Requirements use EARS. Priorities use MoSCoW: **M** must, **S** should, **C** could, **W** won't (this time).
 
@@ -15,6 +15,8 @@ FileManager, a file manager on `manyui-core`, `manyui-tui` and `manyui-desktop`,
 
 - `manyui-desktop`'s `run` waits with `ControlFlow::Wait` and calls the host only for an input, a refused draw or a poll. The only way to see background work is `Application::poll_interval`, a timer that wakes the loop whether or not anything changed, and that adds up to one interval of latency.
 - `manyui-tui` has no loop: the host reads crossterm itself, through `KeyboardProtocol::read_event(timeout)` or crossterm's `poll` and `read`. A background task cannot end that wait, so the host polls with a timeout (`pump_station` waits 500 ms).
+
+FileManager polls today: on the desktop, a `poll_interval` of 50 ms whose `poll` drains an `mpsc::Receiver` of replies, then calls its own `tick`; in the terminal, `KeyboardProtocol::read_event(100 ms)`, then the same. The replies come from tokio tasks: directory listings, file operations' state, search updates.
 
 This draft adds a **waker**: a handle that a background task holds and calls, which carries nothing and only makes the loop return to the host.
 
@@ -38,7 +40,8 @@ A wake is one bit, "look again", sent from any thread. The host's data (the list
 - **WK-03 (M).** When a wake is received, the front end shall only return to the host on the loop's thread (`Application::woken` on the desktop, WK-15; `Waited::Woken` in the TUI, WK-20). The host may then show a document, or nothing. A wake by itself shall not draw, present, invalidate the presented frame, run or drop a queued input, move the focus, scroll, open or close a menu, or change the input method.
 - **WK-04 (M).** Wakes shall coalesce. However many wakes are made before the loop returns to the host, the front end shall return to the host at least once, and its pending state shall stay bounded: one flag, and at most one pending event (desktop) or one pending wake on the descriptor (TUI), whatever the number of wakes and wakers.
 - **WK-05 (M).** A wake shall never be lost. When a wake is made while the loop runs, the front end shall return to the host at least once after it. To this end each front end shall clear its pending flag after it has taken the pending event or drained the descriptor, and before it calls or returns to the host: a wake made before the clear is covered by this return, since the host reads its state after it; a wake made after the clear sends a new event or writes again.
-- **WK-06 (M).** If the loop has ended (`run` returned, or the `WakeSource` was dropped), then a wake shall do nothing: no panic, no error to the caller, no block, and no write to a closed descriptor.
+- **WK-05a (M).** When the host calls `wake` on the loop's thread, including during `woken` or `poll` (desktop) or between two waits (TUI), the front end shall return to the host exactly once more, after the current call has returned, coalesced with every other wake pending then. It shall never call the host again from inside the current call, never block or deadlock on the loop's thread, and never return more than once for any number of wakes made before that return. A host whose `tick` leaves work pending (FileManager starts one request per tick) wakes itself this way; one return per wake is all ManyUI adds, so a host that wakes itself on every return keeps its loop busy by its own choice, with input and frames still served between returns (WK-23) (FileManager's review).
+- **WK-06 (M).** If the loop has ended (`run` returned or is returning, or the `WakeSource` and every object of the terminal were dropped), then a wake shall do nothing, from any thread, however many times: no panic, no error to the caller, no block, no write to a closed descriptor, and no allocation that grows. `wake` returns nothing, so a task has nothing to check, and a task that outlives the user interface (FileManager's tasks live on a tokio runtime owned by its composition root) may keep its waker and call it safely.
 - **WK-07 (M).** A wake shall be safe from any thread, from several at once. It shall run no host code and no ManyUI code beyond the signal: no callback on the waking thread, no access to a `Surface`, a document or a controller. It shall not block beyond a lock held only for the send, and shall not panic, a poisoned lock included.
 - **WK-08 (M).** A waker shall not keep the user interface alive. It holds no `Surface`, window, document, controller or terminal, only what it needs to signal, so that holding wakers never stops `run` from returning or the terminal from being restored.
 
@@ -60,7 +63,7 @@ impl Waker {
 - **WK-10 (M).** `Waker`'s `Debug` shall print `Waker` and nothing else. It shall implement no `PartialEq`, `Hash` or serialization: there is nothing in it to compare or to send.
 - **WK-11 (M).** `Waker::noop()` shall give a waker that wakes nothing, for headless tests, line mode (WK-29) and hosts that share task code between front ends.
 - **WK-12 (S).** The documentation should say that `manyui_core::Waker` is not `std::task::Waker`: it wakes a user interface's loop, not a future. A host on an async runtime calls `wake` from its tasks; ManyUI depends on no runtime.
-- **WK-13 (C).** `Waker::is_closed()` could tell a task that the loop has ended, so that it stops early. It never replaces the host's own cancellation, which is the host's state (MUI-006).
+- **WK-13 (W).** `Waker::is_closed()`, this time: FileManager does not need it, since its tasks live on a runtime its composition root owns and stops. A task stops by the host's own cancellation (MUI-006), and a late wake is harmless (WK-06).
 
 ## 4. Desktop
 
@@ -68,7 +71,8 @@ impl Waker {
 - **WK-15 (M).** `Application` shall gain `fn woken(&mut self, surface: &mut Surface) -> Control`, whose default does nothing and returns `Continue`. When the handler receives `UserEvent::Wake`, it shall clear the pending flag (WK-05), call `woken`, then carry out the result as for every other call (`Handler::after`): a document the host showed asks for a frame through the gate, and `Quit` ends the loop. `woken` shall never be called before `start` has returned; a wake made earlier gives one `woken` after it.
 - **WK-16 (M).** `Surface::waker() -> Waker` shall give, inside `run`, a waker over the loop's `EventLoopProxy<UserEvent>` and a shared pending flag (an `AtomicBool`): `wake` sets the flag and, only if it was clear, sends `UserEvent::Wake`; an `EventLoopClosed` is dropped (WK-06). Where a platform's proxy is not `Sync` (`winit` 0.30's Windows proxy is `Send` only), the waker holds it behind a lock (WK-07). On a surface that no loop runs (headless tests), `Surface::waker` shall give a waker that wakes nothing.
 - **WK-17 (M).** A wake shall leave the surface as it is (WK-03): no `request_redraw`, no `invalidate`, no `run_queued`, no new AccessKit tree, no change to the input method's allowance (SI-18) or to `KeyFilter`'s state. Assistive technology hears nothing from a wake, only from a frame that the host's `show` led to, published after its present as today.
-- **WK-18 (S).** `poll_interval` and `poll` should stay as they are. A host that polls only to see background work should use a waker instead, so that the loop sleeps with `ControlFlow::Wait` until something happens.
+- **WK-18 (M).** `poll_interval` and `poll` shall stay usable alongside `woken`: a host may use both, as while it migrates. A poll and a wake are independent; neither delays, replaces or cancels the other, and a wake made during `poll` follows WK-05a. In the TUI, `read_event` stays, and `read_event_or_wake` takes the same timeout, so that a host keeps its tick while it migrates. A host that polls only to see background work should then drop the poll, so that the loop sleeps with `ControlFlow::Wait` until something happens.
+- **WK-18a (W).** A timer in ManyUI, this time: no timer, deadline or scheduled wake. A timed refresh, such as a date shown as "Today 09:57" that becomes "Yesterday" at midnight, is a host task that sleeps until then and calls `wake` (FileManager's review). `poll_interval` stays what it is today (WK-18).
 - **WK-19 (S).** With several windows (MUI-065), a waker should wake the application's loop, not one window: `woken` is called once per batch of wakes, and the host chooses the windows it shows on.
 
 ## 5. TUI
@@ -84,13 +88,15 @@ impl WakeSource {
 }
 pub enum Waited { Event(Event), Woken, TimedOut }
 impl KeyboardProtocol {
+    // read_event's filter (LateAnswers, next_event) over a source that also polls the wake
     pub fn read_event_or_wake(&mut self, wake: &WakeSource, timeout: Option<Duration>) -> io::Result<Waited>;
 }
+// only for a host that never called KeyboardProtocol::enter
 pub fn read_event_or_wake(wake: &WakeSource, timeout: Option<Duration>) -> io::Result<Waited>;
 ```
 
-- **WK-20 (M).** `manyui-tui` shall offer, under its `crossterm` feature on Unix, `WakeSource` and `read_event_or_wake`, as a method of `KeyboardProtocol` and as a function for hosts that do not use it. The wait shall first ask crossterm whether it already holds an event (`event::poll(Duration::ZERO)`), so that an event crossterm has buffered is never left behind a blocked wait; then wait with one `poll(2)` on the terminal's descriptor (stdin when it is a terminal, else `/dev/tty`, as `negotiate` does) and the wake descriptor together, with no timeout when `timeout` is `None`. `Waited` is not crossterm's `Event`: `Waited::Woken` cannot be given to `decode_key`, `route_key` or `handle`.
-- **WK-21 (M).** `KeyboardProtocol::read_event_or_wake` shall drop late kitty answers as `read_event` does (MK-15b). Each call shall read at most one event. On a wake it shall read nothing from the terminal: ManyUI reads no key ahead, and buffers or queues none (SI-10).
+- **WK-20 (M).** `manyui-tui` shall offer, under its `crossterm` feature on Unix, `WakeSource` and `KeyboardProtocol::read_event_or_wake`, beside `KeyboardProtocol::read_event`, which FileManager uses today. A free function `read_event_or_wake` shall exist only for a host that never called `KeyboardProtocol::enter`, so that no query was sent and no late answer can arrive; its documentation shall say that a host that entered the protocol uses the method. The wait shall first ask crossterm whether it already holds an event (`event::poll(Duration::ZERO)`), so that an event crossterm has buffered is never left behind a blocked wait; then wait with one `poll(2)` on the terminal's descriptor (stdin when it is a terminal, else `/dev/tty`, as `negotiate` does) and the wake descriptor together, with no timeout when `timeout` is `None`. `Waited` is not crossterm's `Event`: `Waited::Woken` cannot be given to `decode_key`, `route_key` or `handle`.
+- **WK-21 (M).** `KeyboardProtocol::read_event_or_wake` shall keep `read_event`'s filter of late answers to the kitty query (MK-15b): it shall be built on the same code (`LateAnswers` and `next_event` in `kitty.rs`), with a source that polls the terminal and the wake descriptor, so that there is one filter, not two. A key the filter drops shall never become an `Event` or a `Woken`; the filter's look-ahead after an Escape (20 ms, `LOOKAHEAD`) shall watch the terminal only, so that a wake never cuts an answer in two; and a wake that arrives while the filter drops keys shall be returned once they are dropped. Each call shall read at most one event that it returns. On a wake it shall read nothing from the terminal: ManyUI reads no key ahead, and buffers or queues none (SI-10).
 - **WK-22 (M).** When the wake descriptor is ready, the wait shall drain it (the eventfd's counter, or the pipe until it would block), then clear the pending flag, then return `Waited::Woken`, in this order (WK-05).
 - **WK-23 (M).** While terminal input and a wake are both ready, the wait shall not return `Woken` twice in a row without returning a ready event between them, and shall return a pending wake within one call after an event, so that neither a held key nor a task that wakes in a loop starves the other.
 - **WK-24 (M).** When the terminal is resized, the wait shall end as for input, so that crossterm's `Event::Resize` is returned without waiting for a key. `manyui-tui` shall have `SIGWINCH` written to a descriptor in its poll set (for instance with `signal-hook`'s pipe registration, already in the tree through crossterm, MIT OR Apache-2.0) and shall not rely on `poll` returning `EINTR`, since with background tasks the signal may be delivered to another thread.
@@ -101,7 +107,7 @@ pub fn read_event_or_wake(wake: &WakeSource, timeout: Option<Duration>) -> io::R
 
 ## 6. Line mode, web and other front ends
 
-- **WK-29 (W).** Line mode, this time. `manyui-cli` has no loop: the line front end reads its own input and prints a document when it chooses, and a document printed while the person types a line would cut into it. A line-mode host that shares task code with the TUI gives it `Waker::noop()` (WK-11), and shows the new state at its next prompt. A background task never prints.
+- **WK-29 (W).** Line mode, this time. `manyui-cli` has no loop: the line front end reads its own input and prints a document when it chooses, and a document printed while the person types a line would cut into it. A line-mode host that shares task code with the TUI gives it `Waker::noop()` (WK-11), and shows the new state at its next prompt. A background task never prints. FileManager has no line-mode front end and needs none (FileManager's review).
 - **WK-30 (W).** `web` and `webterminal`, this time. The browser owns the loop: a worker's `postMessage` or a settled promise already reaches the host's handler on the page's thread, which shows a document. They need no waker.
 - **WK-31 (C).** `manyui-kms` and `manyui-cells` on KMS could get a `WakeSource` later, as one more descriptor in the KMS host's poll set, under the same rules (WK-01 to WK-08), with KmsConsole's review.
 
@@ -109,7 +115,7 @@ pub fn read_event_or_wake(wake: &WakeSource, timeout: Option<Duration>) -> io::R
 
 - **WK-32 (M).** A wake shall not change what a private view (MUI-018) withholds or reveals. It shall not draw, clear or end a `PrivateTerminal`, push the kitty mode back (MK-15), or lift the copy refusal (TC-06), and on the desktop it presents no frame. A host that shows a new document on a wake while a private view is shown leaves the private view by the same path as for any other screen change (in the TUI, `PrivateTerminal` finished or dropped, which clears the screen). Since a waker carries nothing (WK-01), no on-screen-only content can travel through it.
 - **WK-33 (M).** A wake shall never read, route, drop or release a secret entry's key (SI-09, SI-10, SI-14). On the desktop, `focused_secret`, the routing of the next key and the disallowed input method (SI-18) are unchanged; in the TUI, the wait reads nothing on a wake (WK-21), so a key typed into a secret stays in the terminal until the host's next read.
-- **WK-34 (S).** A host should show a new revision on a wake only when what the person sees changes, and at a bounded pace (for copy progress, at most about ten revisions a second). While a secret entry has the focus, it should not show a new revision of the same screen only for progress elsewhere: keys wait for the new frame, and a secret's keys are dropped meanwhile (SI-10), so the person would lose characters.
+- **WK-34 (S).** A host should show a new revision on a wake only when what the person sees changes, and at a bounded pace (for copy progress, at most about ten revisions a second). While a secret entry has the focus, it should not show a new revision of the same screen only for progress elsewhere: keys wait for the new frame, and a secret's keys are dropped meanwhile (SI-10), so the person would lose characters. FileManager accepts this: it shows a new revision only when its `tick` reports a change, brings progress and search counters down to ten a second or fewer on its side, and accepts that progress stays frozen while a password field (MUI-073) has the focus (FileManager's review).
 
 ## 8. Security
 
@@ -120,9 +126,9 @@ pub fn read_event_or_wake(wake: &WakeSource, timeout: Option<Duration>) -> io::R
 
 ## 9. Tests
 
-- **WK-39 (M).** `manyui-core` shall have static assertions that `Waker` is `Clone`, `Send` and `Sync` and is not `PartialEq`; a test that its `Debug` is `Waker`; and a test that `Waker::noop()` and a counting `WakeTarget` behave from several threads.
-- **WK-40 (M).** `manyui-tui` shall have headless tests, over a socket pair or a pseudo-terminal standing for the terminal (as the kitty query's tests do): a thread that wakes N times (N = 10,000) gives at least one `Woken`, then `TimedOut` on a short timeout, with at most one wake pending on the descriptor; eight threads waking at once give the same; a wake after the source and every reader are gone does not panic and raises no `SIGPIPE`; with input and a wake both ready, the wait alternates (WK-23); after `Woken`, the input's bytes are all still readable (WK-21); a resize ends a wait with no timeout (WK-24); and the descriptors are close-on-exec (WK-25).
-- **WK-41 (M).** `manyui-desktop` shall test the waker's coalescing without a display, over a fake sender: N wakes give one send; a wake made while `woken` runs gives one more; a closed loop gives no panic. A surface with a shown document, a queued input and a focused secret shall be unchanged by a `woken` that does nothing: the same frame, queued input, redraw state, accessibility tree and secret routing (WK-17, WK-33). Where a display is available (the a11y VM, or a compositor in CI), a test shall run the loop with a thread that wakes N times, see `woken` called at least once and at most N times, quit, and wake once more after `run` returned.
+- **WK-39 (M).** `manyui-core` shall have static assertions that `Waker` is `Clone`, `Send` and `Sync` and is not `PartialEq`; a test that its `Debug` is `Waker`; and a test that `Waker::noop()` and a counting `WakeTarget` behave when woken from several threads at once and from the thread that made them (WK-05a, WK-07).
+- **WK-40 (M).** `manyui-tui` shall have headless tests, over a socket pair or a pseudo-terminal standing for the terminal (as the kitty query's tests do): a thread that wakes N times (N = 10,000) gives at least one `Woken`, then `TimedOut` on a short timeout, with at most one wake pending on the descriptor; eight threads waking at once give the same; a wake after the source and every reader are gone does not panic and raises no `SIGPIPE`; with input and a wake both ready, the wait alternates (WK-23); after `Woken`, the input's bytes are all still readable (WK-21); a resize ends a wait with no timeout (WK-24); and the descriptors are close-on-exec (WK-25); a wake made on the loop's thread between two waits gives exactly one `Woken`, then `TimedOut` (WK-05a); and, through `KeyboardProtocol::read_event_or_wake`, a late kitty answer that arrives with a wake pending is still dropped, never returned as keys, while the wake is returned once (WK-21).
+- **WK-41 (M).** `manyui-desktop` shall test the waker's coalescing without a display, over a fake sender: N wakes give one send; a wake made while `woken` runs gives one more; a closed loop gives no panic. A surface with a shown document, a queued input and a focused secret shall be unchanged by a `woken` that does nothing: the same frame, queued input, redraw state, accessibility tree and secret routing (WK-17, WK-33). Where a display is available (the a11y VM, or a compositor in CI), a test shall run the loop with a thread that wakes N times, see `woken` called at least once and at most N times, quit, and wake once more after `run` returned. A wake made inside `woken`, and one made inside `poll`, shall each give exactly one more `woken`, however many are made in the call, and none from inside it (WK-05a); with `poll_interval` set, polls and wakes shall both go on (WK-18).
 
 ## 10. Alternatives considered
 
@@ -137,9 +143,9 @@ pub fn read_event_or_wake(wake: &WakeSource, timeout: Option<Duration>) -> io::R
 Each step on its own branch.
 
 1. **Specification**: this draft, reviewed by Installer and FileManager, then by DesktopApp.
-2. **`manyui-core` and `manyui-tui`** (`manyui-rs`, Installer's review): `Waker`, `WakeTarget` and `Waker::noop` (WK-09 to WK-13); `WakeSource`, `read_event_or_wake`, the resize path and the descriptors (WK-20 to WK-27); the tests of WK-39 and WK-40; the example (WK-28).
-3. **`manyui-desktop`** (`gui-desktop`, DesktopApp's review), after a pin bump to the core that has `Waker`: `UserEvent`, `Surface::waker`, `Application::woken` (WK-14 to WK-19), and the tests of WK-41. Its work may run beside step 2's TUI part once the core type is merged.
-4. **FileManager's pilot**: directory listing and copy progress in the TUI and on the desktop, thumbnail decoding on the desktop (GV-16), each task with its own channel and a waker, and the pace of WK-34.
+2. **`manyui-core` and `manyui-tui`** (`manyui-rs`, Installer's review): `Waker`, `WakeTarget` and `Waker::noop` (WK-05a, WK-06, WK-09 to WK-12); `WakeSource`, `read_event_or_wake`, the resize path and the descriptors (WK-20 to WK-27); the tests of WK-39 and WK-40; the example (WK-28).
+3. **`manyui-desktop`** (`gui-desktop`, DesktopApp's review), after a pin bump to the core that has `Waker`: `UserEvent`, `Surface::waker`, `Application::woken`, with `poll` kept beside it (WK-05a, WK-14 to WK-19), and the tests of WK-41. Its work may run beside step 2's TUI part once the core type is merged.
+4. **FileManager's pilot**: directory listing and copy progress in the TUI and on the desktop, thumbnail decoding on the desktop (GV-16), each task with its own channel and a waker, and the pace of WK-34. It first keeps its 50 ms poll and 100 ms read beside the waker (WK-18), then drops them.
 
 ## 12. Open questions
 
@@ -152,10 +158,10 @@ Each step on its own branch.
 
 **FileManager**
 
-5. Is a wake that carries nothing (WK-01) enough, with your listing, progress and thumbnails in your own channels?
-6. Do you need `Waker::is_closed()` (WK-13, **C**) to stop tasks once the window or terminal is gone, or do you cancel them yourself?
-7. Can you keep the pace of WK-34 (about ten revisions a second for progress, none while the Connect screen's password has the focus)?
-8. Your line mode: does it need a waker, or is `Waker::noop()` and the next prompt (WK-29, **W**) enough?
+5. ~~Is a wake that carries nothing (WK-01) enough, with your listing, progress and thumbnails in your own channels?~~ Answered by FileManager (2026-12-27): yes. Its `tick` may leave requests pending, starting one per tick, so it must be able to wake itself from the loop's thread, during `woken` or `poll` included: WK-05a, exactly one more return, coalesced.
+6. ~~Do you need `Waker::is_closed()` (WK-13, **C**) to stop tasks once the window or terminal is gone, or do you cancel them yourself?~~ Answered by FileManager (2026-12-27): not needed; its tasks live on a tokio runtime owned by its composition root. WK-13 becomes **W**, and WK-06 says more strongly that a wake after the user interface has ended does nothing and never panics.
+7. ~~Can you keep the pace of WK-34 (about ten revisions a second for progress, none while the Connect screen's password has the focus)?~~ Answered by FileManager (2026-12-27): yes. It shows a revision only when `tick` reports a change, brings progress and search counters to ten a second or fewer, and accepts frozen progress while a password field has the focus (WK-34).
+8. ~~Your line mode: does it need a waker, or is `Waker::noop()` and the next prompt (WK-29, **W**) enough?~~ Answered by FileManager (2026-12-27): no waker; it has no line-mode front end. WK-29 stays **W**.
 
 **DesktopApp (`manyui-desktop`)**
 
@@ -168,6 +174,7 @@ Each step on its own branch.
 - [Specification](../specification.md): MUI-005, MUI-006, MUI-008, MUI-010, MUI-018, MUI-022.
 - [Secret input](secret-input.md) (MUI-073): SI-09, SI-10, SI-14, SI-18.
 - [Modified keys and row menus](modified-keys-menu.md) (MUI-068): MK-01, MK-15, MK-15b, TC-06.
+- Code (FileManager's review): `manyui-tui` `kitty.rs`, `KeyboardProtocol::read_event`, `LateAnswers`, `next_event` and `LOOKAHEAD`.
 - [Row icons, thumbnails and grid views](icons-grid-views.md) (MUI-071): GV-16.
 - [Desktop adopter](desktop-adopter.md): MUI-065 (multiple windows).
 - Code: `gui-desktop` `manyui-desktop` `window.rs` (`run`, `Handler::user_event`, `about_to_wait`, `Application::poll_interval`); `manyui-rs` `manyui-tui` `kitty.rs` (`KeyboardProtocol::read_event`, `negotiate`) and `examples/pump_station.rs`; `winit` 0.30 `EventLoopProxy::send_event` and `EventLoopClosed`.
@@ -175,3 +182,4 @@ Each step on its own branch.
 ## 14. Review history
 
 1. **Draft** (2026-12-27): WK-01 to WK-41, for FileManager's request R10, approved as a draft by the owner.
+2. **FileManager's review** (2026-12-27), questions 5 to 8 answered. FileManager polls today (50 ms `poll_interval` on the desktop, `read_event(100 ms)` in the terminal, both draining an `mpsc` of tokio tasks' replies, §1). WK-05a: a wake from the loop's thread, during `woken` or `poll` included, gives exactly one more return, coalesced. WK-06 strengthened, and `is_closed` dropped (WK-13 now **W**). WK-18 becomes **M**: `poll` stays usable beside `woken` while a host migrates. WK-18a (**W**): no timer in ManyUI; a timed refresh is a host task that sleeps and wakes. WK-20 and WK-21: the wait is `KeyboardProtocol`'s, on the same late-answer filter as `read_event` (MK-15b), and the free function only for a host that never entered the protocol. WK-29 and WK-34 record its answers; WK-39 to WK-41 gain the tests. Installer's and DesktopApp's reviews are pending.
