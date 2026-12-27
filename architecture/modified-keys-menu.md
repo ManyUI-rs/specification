@@ -5,7 +5,7 @@ SPDX-License-Identifier: MIT
 
 # Modified keys and row context menus (MUI-068, draft)
 
-Status: **approved draft (the owner, 2026-12-26)**, reviewed by Installer and FileManager; the owner decided its open questions. Not implemented. Requirements MK-01 to MK-24 (with MK-05a, MK-07a, MK-07b and MK-15a), CM-01 to CM-20 (with CM-13a), and SC-01 to SC-14. Drafted at the owner's request (2026-12-26) for FileManager, relayed by Installer. DesktopApp's look at `manyui-desktop` and AccessKit is welcome but not required.
+Status: **approved draft (the owner, 2026-12-26)**, reviewed by Installer and FileManager; the owner decided its open questions. Not implemented. Requirements MK-01 to MK-24 (with MK-05a, MK-07a, MK-07b and MK-15a), CM-01 to CM-20 (with CM-13a), SC-01 to SC-14, and TC-01 to TC-10 (§7b, FileManager's request of 2026-12-27, reviewed by Installer). Drafted at the owner's request (2026-12-26) for FileManager, relayed by Installer. DesktopApp's look at `manyui-desktop` and AccessKit is welcome but not required.
 
 This draft builds on MUI-061 ([desktop adopter §2.4](desktop-adopter.md), approved draft, not implemented): it keeps MUI-061's model (`ItemCommand`, `Shortcut`, `CommandIntent`) and its requirements IA-01 to IA-29, and adds what FileManager needs and MUI-061 left open. Where it changes an IA requirement, §8 says so.
 
@@ -192,6 +192,23 @@ Document::with_standard_commands(widget, Vec<StandardDecl>)
 - outside today's vocabulary: Primary+Shift+. and Alt+. show hidden files (MK-07a), Primary+plus and Primary+minus zoom (MK-07b);
 - Primary+I (Get Info), and Primary+H for hidden files, accepted by the owner's decision (§10, question 2) and hidden in the TUI without a keyboard protocol (MK-12).
 
+## 7b. Copying public text in the TUI
+
+FileManager's request (2026-12-27): a "Copy path" on its browser's rows, the path of the focused entry on one line, never a password, as graphical file managers offer. On the desktop it calls `Surface::copy_text`, which refuses text that is not public. `manyui-tui` had nothing equivalent; a terminal application reaches the clipboard only by asking the terminal, with OSC 52 (`ESC ] 52 ; c ; <base64> ST`), and the terminal never says whether it obeyed.
+
+This is not a standard command (SC-04 stands): the renderer neither decodes a key for it nor performs anything on its own. The host declares its command (an item command, MUI-061), receives the `CommandIntent`, and calls the TUI's copy with the text it chose, as on the desktop. No renderer holds a clipboard (SC-13).
+
+- **TC-01 (S).** `manyui-tui` should give a host a call that sends public text to the terminal's clipboard with OSC 52, the counterpart of `manyui-desktop`'s `Surface::copy_text`: `TerminalClipboard::copy_text(&mut self, &str) -> Result<CopySent, CopyError>` on standard output, and `copy_text_to` on a writer the host names, with `TerminalClipboard::from_env` reading the terminal and `TerminalClipboard::new` taking it from the host.
+- **TC-02 (M).** When the text holds a control character (a line break included) or a bidirectional formatting character, the copy shall be refused (`CopyError::Text`) and nothing written. The rule shall be one function of `manyui-core`, `is_public_text`, shared by `manyui-desktop` and `manyui-tui`, so that what lands in the clipboard is what the person read.
+- **TC-03 (M).** The TUI's copy shall report the sequence as sent (`CopySent`), never as copied: the terminal may ignore OSC 52, ask the person first, or drop it, and nothing comes back. A host's message shall say sent ("Path sent to the terminal's clipboard"), never copied.
+- **TC-04 (M).** When the text is longer than `OSC52_MAX_TEXT`, 4,096 bytes of UTF-8 before Base64, the copy shall be refused (`CopyError::TooLong`) and nothing written, since some terminals and multiplexers drop or cut a longer sequence and a host would report a text that never arrived whole. 4,096 bytes is Linux's `PATH_MAX`, so any path fits.
+- **TC-05 (M).** When standard output is not a terminal (`CopyError::NotATerminal`), or the terminal is not known to take OSC 52 (`CopyError::Unsupported`), the copy shall be refused and nothing written. Unsupported covers the console profile (MUI-023, a Linux virtual console, where OSC 52 means nothing) and a `TERM` of `linux`, `dumb`, `vt100`, `screen*` outside tmux, none, or one not known; a terminal that does not know the sequence may print it. The terminals sent OSC 52 are those of MK-13's `xterm-256color` family (`xterm*`, which VTE, Konsole, kitty, Alacritty, WezTerm, foot, Terminal.app and iTerm2 report), `tmux*`, `alacritty`, `foot*`, `wezterm`, and `screen*` inside tmux. The host shall be able to ask, before offering its command, whether a copy can be sent at all (`TerminalClipboard::available`).
+- **TC-06 (M).** While a private view is shown, whichever entry point draws it, the TUI's copy shall be refused (`CopyError::PrivateView`) and nothing written, before any other reason: while a `PrivateTerminal` lives (MUI-018 amendment, MK-06), and from the moment `render_private_view` is called, even when the view is then refused, until a public frame is drawn without error through any public entry point (`render`, `render_document`, the paged and complete functions, `DocumentController`). Tests shall show a private view drawn with `render_private_view` alone refusing a copy, and a later public frame allowing it again (Installer's review).
+- **TC-07 (M).** Inside tmux, the TUI shall write the plain OSC 52 sequence, never wrapped in tmux's DCS passthrough. Its documentation shall say that tmux passes it on to the outer terminal only with `set -g set-clipboard on`, since tmux's default, `external`, drops an application's OSC 52.
+- **TC-08 (M).** A host shall copy only on the person's request, a command or an action they chose, never on a timer, on focus, or on a new screen. The TUI's documentation shall say so; nothing in `manyui-tui` copies by itself.
+- **TC-09 (M).** The text shall be public (MUI-018): never a secret, the content of a secret entry (MUI-073 SI-22), or on-screen-only content, which would stay in the clipboard. The host shall pass only text the person sees as public: `is_public_text` checks the text's form, not its secrecy, and a secret of plain characters passes it, so a masked field's value is never passed. `CopyError` shall never hold the text, and nothing shall log it.
+- **TC-10 (M).** The sequence shall end with ST (`ESC \`), not BEL, since BEL is also the bell and rings where the sequence is not parsed as an OSC; it shall use the clipboard selection `c` and standard Base64 (RFC 4648), be written whole in one write and flushed, so that no frame is drawn in its middle, and never be the query form (`?`), so that the TUI never reads the clipboard. Tests shall pin the bytes written for a known text, each refusal, the cap at 4,096 and 4,097 bytes, and the refusal of controls and bidirectional formatting characters.
+
 ## 8. Changes to MUI-061
 
 | MUI-061 | Change |
@@ -224,6 +241,8 @@ Each step on its own branch, with Installer's review for `manyui-core`, `manyui-
 7. **FileManager** declares its commands, shortcuts and standard commands (rename on F2, move to the trash on Delete, copy and paste, back and forward, and the others of §7a) and drops its own key handling.
 
 **Later** (SC-13): drag and drop, and the system file clipboard (`text/uri-list`).
+
+**Copying public text in the TUI** (§7b): `is_public_text` in `manyui-core` and `TerminalClipboard` in `manyui-tui` on `manyui-rs` branch `tui-copy`, for Installer's review and FileManager's check; then `manyui-desktop` takes the core's `is_public_text` when it next moves its pin.
 
 ## 10. Questions
 
@@ -260,3 +279,5 @@ Each step on its own branch, with Installer's review for `manyui-core`, `manyui-
 1. **Draft** (2026-12-26): MK-01 to MK-24 and CM-01 to CM-20, for the owner's go and the reviews of Installer and FileManager.
 2. **Installer's review and FileManager's answers** (2026-12-26). Installer: MK-14 confirmed; MK-17 lets function keys act in a text entry, outside composition and secret entries; MK-05a refuses item commands and menus with a `SecretEntry`, and §8 says so; CM-13a applies CM-10 to revisions. FileManager, with Installer's endorsement: standard commands (§7a, SC-01 to SC-13), with Ctrl+C kept as Interrupt on KMS and in the TUI (SC-07, SC-08); its shortcuts listed in §7a; MK-07a and MK-07b for `.`, `+` and `-`; MK-13's terminals and MK-15a's query fallback; CM-04's target gains MUI-069's selection generation and `Widget`; two questions for the owner (questions 3 and 4) and FileManager's preference under question 2. Installer uses none of `Table`, `Align` or `Shortcut` in its projection, so nothing here breaks it.
 3. **The owner's decisions** (2026-12-26): standard commands adopted (§7a, question 3); Primary with I, M, H and J accepted and hidden where not receivable (MK-10, MK-12, MK-13, question 2); no Space for a preview, which gets its own key, F7 suggested (SC-14, question 4).
+4. **Copying public text in the TUI** (2026-12-27): TC-01 to TC-10 (§7b), at FileManager's request, with `manyui-rs` branch `tui-copy`; for Installer's review and FileManager's check.
+5. **Installer's review of `tui-copy`** (2026-12-27): OK, pending the gate. TC-06 covers a private view whichever entry point draws it, `render_private_view` without a `PrivateTerminal` included; TC-09 says that `is_public_text` checks form, not secrecy.
