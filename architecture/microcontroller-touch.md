@@ -1,0 +1,287 @@
+<!--
+SPDX-FileCopyrightText: 2026 ManyUI-rs contributors
+SPDX-License-Identifier: MIT
+-->
+
+# Microcontroller target and touch input (MUI-076, draft)
+
+Status: **draft**, asked by the owner via Temporix (2026-12-28); not approved. Reviews requested: Installer (`manyui-core`, `manyui-gate`), KmsConsole (`manyui-raster`), DesktopApp (`manyui-desktop`, touch on the desktop) and ClusterConsole (`web`, touch agreement). Not implemented. Requirements MC-01 to MC-45 (the target) and TI-01 to TI-26 (touch input).
+
+Requirements use EARS. Priorities use MoSCoW: **M** must, **S** should, **C** could, **W** won't (this time).
+
+This draft builds on a read-only audit of `manyui-rs` main `8249789` and `manyui-raster` main `671aa46` (2026-12-28). File and line references below are to those revisions.
+
+## 1. Why
+
+Temporix, a `no_std` Rust microkernel, will run on a microcontroller board with a 7-inch touch panel, and the owner wants the same ManyUI document shown there, on a Linux KMS panel and on the web, with MUI-056's instruments. Today no ManyUI crate builds without `std`, and touch on `manyui-raster` is a mouse click and nothing more (KMS design §6.2: "Touch: a tap is a click; there are no gestures").
+
+| What exists | Where | What is missing for the panel |
+|---|---|---|
+| `manyui-core`: no time, thread or I/O; dependencies that can build without `std` | `manyui-rs` | `#![no_std]`; `HashSet` in validation; `unicode-bidi`'s default features; one `fract()` |
+| `manyui-json`: serde and serde_json | `manyui-rs` | serde_json without `std`; `core::error::Error`; one `fract()` |
+| `manyui-gate`: the audited frame rules; `Clicks` takes `now_ms` from the caller | `manyui-rs` | `static GATES: AtomicU64` (`lib.rs:70`, `lib.rs:74`) does not compile on a target without 64-bit atomics |
+| `manyui-raster`: XRGB8888 canvas, full redraw into `scratch` and a line diff, a display list (`Op`) replayed by `paint_plan` and `paint_op` | `manyui-raster` | `resvg` (logo), `manyui-cli::bidi` (`std::io`), an unbounded glyph cache, `RandomState` and `DefaultHasher` in `drawing.rs`, about sixty float calls from `std`; no RGB565 output |
+| All twelve stage-1 instrument kinds drawn natively | `manyui-raster` main | trigonometry from `std`; trend charts and stage-2 controls are not specified |
+| Touch: `Targets::hit` on the presented frame, `Clicks::press` and `release` (400 ms double click), `Clicks::secondary`; KMS maps `BTN_TOUCH` to the primary button | `manyui-raster`, `manyui-kms` | long press, drag scrolling, a movement threshold, a cursor that a touch screen does not draw |
+
+## 2. The target
+
+From Temporix's hardware notes (`docs/m0/esp32s31-hardware.md` and `docs/m0/guition-jc1060f570c.md` in Temporix's specification). The board is **not yet in hand**: these facts come from the manufacturer's preliminary documents (datasheet pre-release v0.6, technical reference manual pre-release v0.2) and are to be checked on the board.
+
+| | |
+|---|---|
+| Board | GUITION JC1060F570C, a 7-inch display kit |
+| SoC | ESP32-S31 (ESP32-S31NRV16): two RISC-V RV32IMAFC application cores up to 320 MHz; the second core is held in reset at power-up until the firmware releases it |
+| Rust target | `riscv32imafc-unknown-none-elf` (tier 2), no operating system |
+| Atomics | the A extension: 32-bit atomics with compare-exchange; **no 64-bit atomics** |
+| Floats | the F extension: `f32` in hardware; **`f64` emulated in software** |
+| Memory | 512 KiB SRAM (446,384 bytes usable by an esp-hal application), 16 MiB PSRAM in the package (octal, 250 MHz DDR), 16 MiB flash (executed and read in place) |
+| Display | 7 inches, 1024 × 600, RGB565 over a 16-bit parallel RGB interface, JD9165 controller, about 173 dots per inch; the backlight is off by default (its enable pin is pulled low) |
+| Touch | GT911 capacitive controller on I2C (a bus shared with the audio codec and the clock), reset on GPIO60 |
+| Firmware | Rust, on Temporix's kernel or on esp-hal directly (§17, question 7) |
+
+## 3. Principles
+
+- **MC-01 (M).** The microcontroller target shall draw the same `manyui_core::Document` as KMS, the desktop and `web`, with `manyui-raster` and the rules of `manyui-gate` unchanged: no second renderer, no second widget set, no document variant for the device. What the device cannot do (typing without a keyboard, TI-22) is the host's to avoid, not a document format.
+- **MC-02 (M).** With the same document, size, scale, fonts and labels, the XRGB8888 canvas drawn on the microcontroller shall be byte-identical to the one drawn on Linux by the no-`std` build (MC-08), before the conversion to RGB565 (MC-26), so that goldens made on the build machine stand for the device.
+- **MC-03 (M).** ManyUI-rs code shall run only in the firmware's user interface task: never in an interrupt handler and never in a real-time task. It assumes no operating system, thread, file, clock, network or I/O: the firmware gives it the time (`now_ms`), the input and a buffer.
+- **MC-04 (M).** ManyUI-rs makes no claim of bounded execution time. The firmware shall run the user interface task at a priority below every real-time task, so that a slow frame delays only the next frame. This draft proposes the second core for the interface (§17, question 7).
+- **MC-05 (M).** The microcontroller target shall show public documents only: `manyui-raster` is built there without its `private` feature, and the firmware refuses a `PrivateView` and any `Slot`, as `manyui-desktop` does (MUI-053). MUI-050's wipe of buffers is qualified on KMS only.
+- **MC-06 (M).** No ManyUI-rs crate shall depend on a hardware abstraction layer, a kernel, an allocator or a panic handler. Temporix's kernel or esp-hal provides them, and the drivers of the panel and the touch controller are the firmware's.
+
+## 4. Crates without `std`
+
+| Crate | Build | Changes from the audit |
+|---|---|---|
+| `manyui-core` | `#![no_std]` with `alloc`, always; no `std` feature | `unicode-bidi` with `default-features = false, features = ["hardcoded-data"]`; `HashSet` → `BTreeSet` (`lib.rs`, `document.rs`, `collections.rs`); `std::error::Error` → `core::error::Error`; the `fract()` of `instrument/mod.rs:384`; the `bidi` module of `manyui-cli` (MC-12) |
+| `manyui-gate` | `#![no_std]` with `alloc`, always; no `std` feature | `core::sync::atomic`; `AtomicU64` → MC-13 |
+| `manyui-json` | default feature `std`; without it, `no_std` with `alloc` | serde_json with `default-features = false, features = ["alloc"]`; `core::error::Error`; the `fract()` of `lib.rs:826` |
+| `manyui-raster` | default feature `std`; without it, `no_std` with `alloc` | §5 to §8 |
+| `manyui-cli`, `manyui-tui`, `manyui-cells`, `manyui-desktop`, `manyui-kms`, `manyui-template` | unchanged, with `std` | not built for the microcontroller |
+
+- **MC-07 (M).** `manyui-core` and `manyui-gate` shall be `#![no_std]` with `extern crate alloc`, unconditionally, with no `std` feature. Their public API shall not change: a program with `std` sees the same types, since `alloc`'s `String`, `Vec` and `BTreeMap` are `std`'s. The workspace's minimum Rust version, 1.85, already has `core::error::Error` (stable since 1.81).
+- **MC-08 (M).** `manyui-json` and `manyui-raster` shall have a default feature `std`. With it, their API and output shall be those of today; without it (`default-features = false`), they shall build with `core` and `alloc` only. What exists only with `std` (a reader or writer over `std::io`) shall be listed in each crate's documentation.
+- **MC-09 (M).** The no-`std` build shall not depend on the `std` feature of any dependency. The check of MC-10 is the proof, and a dependency that needs `std` blocks the step that adds it.
+- **MC-10 (M).** The tests of `manyui-rs` and `manyui-raster`, run on the build machine, shall include `cargo check --target riscv32imafc-unknown-none-elf` for `manyui-core`, `manyui-gate`, `manyui-json --no-default-features` and `manyui-raster --no-default-features`, with the target installed by rustup, and shall fail on any error.
+- **MC-11 (S).** A small `no_std` binary, with a stub allocator and panic handler, should also be linked for that target in the same tests, so that a missing symbol (a float routine, an atomic) is found before the firmware meets it.
+- **MC-12 (M).** The text preparation that `manyui-raster` takes from `manyui-cli` (its `bidi` module: controls escaped, each field in a bidirectional isolate, MUI-057) shall move to `manyui-core`, and `manyui-cli` shall re-export it at the same path, so that `manyui-raster` no longer depends on `manyui-cli`, whose `std::io` cannot build without `std`. The output shall stay byte-identical (line, TUI and raster goldens).
+- **MC-13 (M).** The licence check (MUI-054, `cargo deny check licenses`) shall also run on the no-`std` feature sets. The crates this draft adds, `libm` (MIT OR Apache-2.0) and `core_maths` (MIT), pass it.
+
+## 5. Atomics in the gate
+
+The gate's process-wide counter gives each `ControllerGate` an ID that is never reused within a process, so that a token from one gate never passes another. It is the one thing in `manyui-gate` that depends on the target.
+
+- **MC-14 (M).** The counter `GATES` shall be a `core::sync::atomic::AtomicU32` on every target, with today's rule: a compare-exchange loop that never wraps, and `GateError::Exhausted` with the gate permanently closed once it is exhausted, after 4,294,967,295 gates in one process. Gate IDs keep their `u64` type in `FrameToken`, holding the 32-bit value, so the token's layout does not change; the per-gate frame numbers and epochs are plain `u64` fields behind `&mut self` and need no atomic.
+- **MC-15 (M).** Installer shall review the change, since the gate is the shared audited implementation of the epoch, frame, `presented` and `can_act` rules (KMS design §3.1): the lower bound (a firmware building one gate per screen, ten screens a second, would take about thirteen years to reach it; Installer builds a few per session), the "Identity scope" documentation (`lib.rs`, never reused within a process, never across processes, closed on exhaustion), the exhaustion test moved from `u64::MAX - 1` to `u32::MAX - 1` (`tests.rs:222`), and that `Relaxed` ordering stays sufficient, the ID being compared only for equality.
+- **MC-16 (W).** Keeping `AtomicU64` where the target has it (`cfg(target_has_atomic = "64")`), this time: it puts two code paths in the audited gate, the 32-bit one tested only for a target the build machine does not run. `portable-atomic` (W): a dependency and, on a dual-core part, a critical section in the audited crate, for a range no host needs. An ID given by the host (W): the host would vouch for a uniqueness the gate guarantees today.
+
+## 6. Floats, hashing and caches
+
+- **MC-17 (M).** The float functions that `core` does not provide (`sqrt`, `sin`, `cos`, `atan2`, `powf`, `floor`, `round`, `trunc`, `fract` and the others the audit counted, about sixty calls in `manyui-raster`) shall come from one pure-Rust implementation, `libm`, directly or through `core_maths`, on every target, `std` included, so that the build machine's goldens and the device's frames agree (MC-02). Nothing that reaches a pixel, a layout or a validation result shall call the platform's own mathematics library. Where the change moves a pixel, the owner reviews the image diff, as for KG-09.
+- **MC-18 (M).** The two `fract()` calls (`manyui-core` `instrument/mod.rs:384`, `manyui-json` `lib.rs:826`), which decide whether a number is whole, shall give the same answer as today for every `f64`, NaN and infinities included, written with `core` operations or `libm::trunc`.
+- **MC-19 (S).** Drawing should compute in `f32` where it now computes in `f64`, since the panel's cores emulate `f64`. A change of precision that moves a pixel is reviewed as in MC-17. Validation keeps `f64` where the contract defines a number so (instrument values, JSON numbers): it runs once per document, not per pixel.
+- **MC-20 (M).** No output, iteration order or allocation pattern shall depend on a random seed: `manyui-raster` (`drawing.rs`) and `manyui-core` shall use ordered maps or a fixed hasher without a seed, never `RandomState` or `DefaultHasher`, and nothing in ManyUI-rs shall need an entropy source.
+- **MC-21 (M).** The glyph cache shall be bounded by a byte budget that the host may set, and shall evict entries rather than exceed it. Eviction shall change no pixel: an evicted glyph is rasterised again identically. Proposed defaults: 1 MiB without `std`, and with `std` a budget large enough that today's goldens and timings do not change. Any other cache of the renderer (the stroke cache of MUI-055, thumbnails) shall be bounded the same way.
+
+## 7. Text, fonts and the logo
+
+- **MC-22 (M).** Shaping shall stay `harfrust` and rasterisation `swash` on the microcontroller (MUI-057, UT-20, UT-33), so that Arabic and Hebrew are drawn there as everywhere else. A smaller rasteriser without shaping (`fontdue`) is rejected (§15).
+- **MC-23 (M).** The embedded fonts (Noto Sans, Noto Sans Arabic and the others UT-33 embeds, about 1.8 MB) shall be read in place from flash as `&'static [u8]`, never copied to RAM. They fit the 16 MiB flash. Subsets or per-language builds are an open question (§17, question 5); until it is decided, every font is embedded.
+- **MC-24 (M).** `resvg` shall be behind a feature of `manyui-raster` (proposed name `svg-logo`), on by default with `std` so that KMS and the desktop are unchanged, and off without `std`. Without it, a product's logo shall be either an image rasterised at build time for each scale the device uses, drawn pixel-identical to the SVG path at that scale (a golden compares them), or absent: the page is then laid out without a logo, never with a placeholder. The owner chooses (§17, question 4).
+
+## 8. Pixels
+
+**Step A, first.**
+
+- **MC-25 (M).** `manyui-raster` shall keep drawing into its XRGB8888 canvas without `std` (MC-02), with its full redraw into `scratch` and its line diff, and give the firmware the damaged rectangles, as it gives them to KMS (KMS design §3.2).
+- **MC-26 (M).** `manyui-raster` shall provide one function that copies a damaged rectangle of the canvas into an RGB565 buffer (proposed `copy_rect_rgb565`), used by the firmware and by the simulator (MC-38), so that both convert alike. Each channel shall be rounded to the nearest value, `(c × 31 + 127) / 255` for red and blue and `(c × 63 + 127) / 255` for green, with no dithering, into a little-endian `u16` laid out `RRRRRGGGGGGBBBBB`. A panel that wants the bytes swapped is the firmware's copy.
+- **MC-27 (M).** With two buffers, the rectangle copied into the back buffer shall be the union of this frame's damage and the previous frame's, as on KMS, and the whole buffer after the first frame, a size change or a buffer the firmware lost.
+- **MC-28 (W).** Dithering, this time: the renderer draws flat fills and antialiased edges, no gradient, and a dither pattern would have to be anchored to display coordinates so that a damaged rectangle and a full frame agree.
+
+**Step B, only if measurements ask for it** (MC-37).
+
+- **MC-29 (C).** If step A is too slow or too large on the board, `manyui-raster` could gain a canvas trait over pixel formats (filling a span and blending a coverage mask, in the manner of `embedded-graphics`' `DrawTarget`) and band rendering: the frame's display list (`Op`) replayed by `paint_plan` and `paint_op` once per horizontal band, into a band buffer in SRAM (for example 1024 × 32 XRGB8888, 128 KiB), converted to RGB565 band by band, with no full canvas in PSRAM. Blending stays in XRGB8888, so that a frame drawn by bands shall be byte-identical to step A's RGB565 output (a golden test for each fixture).
+- **MC-30 (C).** A glyph atlas in SRAM, measured first.
+
+## 9. Presentation on a scan-out display
+
+The gate admits an action only on a frame the person has seen (MUI-022, `presented`). A compositor reports that a frame was presented (MUI-053, MUI-064) and KMS reports a page flip; an RGB panel reports neither. It reads a frame buffer in memory continuously, and the firmware changes the buffer's address, which the peripheral takes at a vertical sync.
+
+- **MC-31 (M).** On a display scanned out continuously from a frame buffer, a frame shall count as presented, for `ControllerGate::presented(token)`, only at the end of the first complete scan-out of its buffer after the new address took effect at a vertical sync: never when the swap is requested, and never at the sync that latches it, while part of the panel still shows the previous frame.
+- **MC-32 (M).** The vertical-sync interrupt handler's whole part in this shall be to increment a 32-bit counter (an `AtomicU32` that wraps). It shall touch no gate, document, allocator or lock. The user interface task records the counter value at which the swap was latched, compares counters with wrapping arithmetic, and calls `presented(token)` itself once the counter shows that scan-out complete. The gate stays `!Sync` and only the user interface task touches it.
+- **MC-33 (M).** While the backlight is off, while the panel is not yet initialised, or when the firmware knows the scan-out was disturbed (an underrun of the display peripheral during it), no frame shall be acknowledged as presented. The firmware acknowledges a later clean scan-out of the same buffer, or draws again. A dark or torn screen is not a frame the person has seen.
+- **MC-34 (M).** The firmware shall not write into a buffer while it is scanned out: after requesting a swap, it writes the other buffer only once the swap is latched.
+- **MC-35 (S).** Where the panel needs bounce buffers (lines copied from PSRAM to SRAM by the CPU in an interrupt), that copy is the firmware's; MC-32 constrains only ManyUI's part of the interrupt handler.
+
+## 10. Memory and measurements
+
+Guidance for 1024 × 600 with step A; measurements on the board replace it.
+
+| Item | Size | Where |
+|---|---|---|
+| XRGB8888 canvas | 2.34 MiB | PSRAM |
+| `scratch` (full redraw, line diff) | 2.34 MiB | PSRAM |
+| RGB565 front and back buffers | 2 × 1.17 MiB | PSRAM |
+| Glyph cache | at most 1 MiB (MC-21) | PSRAM |
+| Document, layout, display list, other heap | to measure | PSRAM |
+| **Total** | about 7 MiB, plus the cache and the heap, of 16 MiB | |
+| Fonts | about 1.8 MB | flash, in place (MC-23) |
+| Step B's band buffer, if built | 128 KiB | SRAM |
+
+- **MC-36 (S).** The firmware should keep the canvas, `scratch` and the panel's buffers in PSRAM, and the SRAM for stacks, real-time tasks and the peripheral's descriptors.
+- **MC-37 (M).** Before step B or an atlas is started, the following shall be measured on the board and recorded in this draft: the time to draw a full frame, a focus move, a scroll step and an instrument update; the time of the RGB565 copy; peak heap per scenario; the display peripheral's underruns while drawing (PSRAM is shared by the scan-out, about 74 MB/s at 60 Hz, and the drawing). A focus move drawn and presented within 100 ms of a touch is a target (S), so that a tap acts at once (TI-05).
+- **MC-38 (S).** A test on the board should draw the fixture documents of the goldens and compare a checksum of each XRGB8888 canvas with the build machine's (MC-02).
+
+## 11. Simulator
+
+- **MC-39 (M).** A Linux simulator of the panel shall let the work go on without the board: 1024 × 600, drawn by `manyui-raster` built with `default-features = false` (the no-`std` code path), converted with MC-26, shown in a window after conversion back to XRGB8888, so that RGB565's banding is visible. The mouse is a single touch contact (press, move, release) through the touch recogniser of §13, with no cursor drawn and no hover. Presentation follows MC-31 to MC-33 with a simulated vertical-sync counter at 60 Hz, with switches for a slow frame, a dark backlight and an underrun, so that the gate's rule can be watched.
+- **MC-40 (M).** The simulator shall have a headless mode for tests: timestamped contacts in, RGB565 frames and intents out, compared with goldens on the build machine.
+- **MC-41 (S).** The headless part should live in `manyui-raster`'s tests and examples, with no window dependency; the window should be an example in `gui-desktop`, over `winit` and `softbuffer`, so that `manyui-raster` gains no window crate.
+
+## 12. Encoding and hosts
+
+- **MC-42 (M).** A host in the same binary as the renderer (the firmware builds its documents in the user interface task) shall pass the `Document` value directly and receive intents and outcomes as Rust values. No encoding is involved, and `manyui-json` need not be linked.
+- **MC-43 (M).** A remote host (a Linux machine sending screens to the panel over Ethernet or RS-485) shall use `manyui-document/1` in JSON, decoded by `manyui-json` without `std` and checked by `manyui-core` as everywhere, with intents back in `manyui-intent/1`. The transport, its framing, its authentication and its integrity are the host's and the firmware's, outside ManyUI-rs. The firmware should bound the bytes it accepts for one document before decoding (S).
+- **MC-44 (W, pending the owner).** CBOR, this time. It would be a second form of the `manyui-document/1` contract, with its own round trips and refusals to keep identical to JSON's; if the owner wants it (§17, question 3), a later draft specifies it as one contract in two forms, and it becomes a could.
+- **MC-45 (W).** `postcard`: it cannot carry the contract's internally tagged and untagged enums, nor anything that needs `deserialize_any`.
+
+## 13. Touch input
+
+### 13.1 Where it is specified
+
+In this draft, not as an amendment of MUI-052. MUI-052 is the approved model of Back and OK; its design (KMS design §6.2) says that a tap is a click and that there are no gestures, which is enough where a mouse and a keyboard are present. A panel with touch only needs what a mouse never needed: a long press for the secondary click, scrolling by dragging, and a threshold so that a drag never activates. The panel is the first device with touch only, so these rules are reviewed with it. They are rules of `manyui-raster` on every platform with a touch screen: the microcontroller, KMS touch screens and the desktop's touch events. Once approved, §6.2's line points here (§18). `web` keeps the browser's touch (MUI-034, IA-20, IA-27); TI-24 says where it agrees.
+
+A **contact** is one finger from touch-down to lift. The **movement threshold** is the distance from the contact's start beyond which it is a drag. The **long-press duration** is how long a contact must stay within the threshold to be a long press.
+
+### 13.2 Recognising a contact
+
+- **TI-01 (M).** Each contact shall be resolved as exactly one of a tap, a long press or a drag, or cancelled. Until it is resolved, it shall give the host no intent.
+- **TI-02 (M).** The recogniser shall follow one contact at a time. While a contact is down, other contacts shall be ignored; when a second contact comes down before the first is resolved, the first shall be cancelled and act on nothing. A new contact is followed only once every contact has lifted. A palm or a second finger never completes a tap.
+- **TI-03 (M).** The recogniser shall have no clock. It shall be a state machine in `manyui-raster`, built without `std`, fed with contact down, move and up (position in display pixels, the contact's ID) and with `now_ms` from a monotonic clock in milliseconds, as `Clicks` is. It shall give the host its next deadline (the end of the long-press duration), so that the host's loop wakes then and calls it with the time. It keeps no history beyond the current contact and the last tap, for a double tap.
+- **TI-04 (M).** The movement threshold shall be given in logical pixels and converted with the renderer's `Scale`; the long-press duration and the double-tap interval in milliseconds. Proposed defaults: 8 logical pixels, 500 ms and `DOUBLE_CLICK_MS` (400 ms). The owner decides them (§17, question 6). A host should be able to set them within bounds (4 to 32 logical pixels, 300 to 1,500 ms), for people who press slowly or tremble (S).
+
+### 13.3 Tap
+
+- **TI-05 (M).** A contact that lifts on the target it went down on, within the movement threshold, shall be a click on that target, through `Clicks` and the gate, hit-tested against the presented frame: a button, an expander, OK and Back act on release; a choice, a row or a tile is focused by a tap and activated by a double tap (two taps on the same target within the double-tap interval), or by one tap where the host chose single-click activation for tiles (MUI-034). Acting needs the frame showing the focus presented (the gate's rule): a tap released before that frame is presented only focuses, and the person taps again. Acting on that release later, once the frame is presented, was considered and not chosen (§15).
+- **TI-06 (M).** On a choice, a button, OK, Back or an expander, where a focus move gives the host nothing, the press (`RasterKey::Point`) may be given when the contact goes down, as a mouse press is, so that the frame showing the focus is presented by the time the finger lifts. On a row of a tree or table, or a tile, where a focus move gives the host a select (MUI-029, LR-22), the press shall be given only once the contact is resolved as a tap or a long press, so that a drag that starts on a row selects nothing.
+- **TI-07 (S).** While a contact on a row or a tile is not yet resolved, the renderer should draw a pressed state on it, renderer state as MUI-062 allows, which gives no intent and ends when the contact becomes a drag or is cancelled.
+- **TI-08 (M).** When a contact lifts on another target than the one it went down on, or on no target, it shall act on nothing, even within the movement threshold, as `Clicks::release` does today.
+
+### 13.4 Long press
+
+- **TI-09 (M).** When a contact stays within the movement threshold for the long-press duration on a row of a tree or table, or a tile, that has a row menu (item commands, MUI-061; standard commands, MUI-068), the renderer shall treat it as a secondary click there (`Clicks::secondary`, `RasterKey::MenuAt`): it focuses and selects the item and opens its menu (IA-20) when the duration ends, while the finger is still down. It starts no selection mode (MS-20).
+- **TI-10 (M).** The lift that ends such a long press shall act on nothing, wherever it comes up. The menu's entries act only on a later tap, once a frame showing the menu is presented (IA-20). A tap outside the menu closes it and gives no intent.
+- **TI-11 (M).** Where the target has no row menu (a button, a choice, OK, Back, a row without commands), a long press shall be a tap: its lift on the same target, within the threshold, is the click of TI-05. A slow tap is still a tap.
+
+### 13.5 Drag
+
+- **TI-12 (M).** When a contact moves farther than the movement threshold from where it went down, it shall become a drag for good: it shall never activate, select or open a menu, even when it comes back to its target or lifts on it. A focus that TI-06 gave at touch-down stays where it is; it gave the host nothing.
+- **TI-13 (M).** A drag shall scroll the innermost scrollable area under the point where the contact went down (a tree, a table, the list, a region's content, the page's content column), the content following the finger, clamped to its bounds. Like the wheel, it moves no focus and selects nothing (KG-02, MS-21), and it acknowledges a cursor a revision moved, as the wheel does (KG-08d). A drag that starts where nothing scrolls (tiles, an instrument) does nothing.
+- **TI-14 (M).** When a drag in a windowed tree or table (MUI-026) reaches beyond the rows held, the controller shall emit `need` with the absolute range, as the page keys do (MUI-026), and never focus or activate a row it does not hold.
+- **TI-15 (M).** A drag that starts on a splitter (LR-26) or on a scrollbar's thumb (KMS design §6.2) shall move it, as the pointer's drag does, instead of scrolling; a splitter sends its one `SplitIntent` when the drag ends (LR-27).
+- **TI-16 (W).** Kinetic scrolling, this time: the content stops where the finger lifts, so that every frame follows an input and the presented frame is the one the person stopped on.
+
+### 13.6 What touch never does
+
+- **TI-17 (M).** A touch contact shall draw no cursor and give no hover, on the microcontroller, on a KMS touch screen (a device that reports `BTN_TOUCH` and `INPUT_PROP_DIRECT`) and in `manyui-desktop`. KMS design §6.2's cursor stays for mice and tablets. Nothing is reachable by hover alone (hover already gives nothing).
+- **TI-18 (W).** Pinch, two-finger scrolling, rotation, swipe commands (IA-25 stays a could) and every other gesture with more than one contact, this time. They are later work, in their own draft.
+- **TI-19 (M).** A touch shall never enter text, and never into a secret entry (KMS design §6.2).
+
+### 13.7 Devices with touch only, and accessibility
+
+- **TI-20 (M).** On a device with touch only, every step of a screen shall be possible by taps alone, as KMS design §6.2 requires of the pointer. OK and Back (MUI-052) stand for Enter and Escape: a host for such a device marks `with_ok()` and `with_back()` wherever a screen needs those keys.
+- **TI-21 (M).** Everything a drag or a long press does shall also be possible by taps (WCAG 2.5.1 and 2.5.7): a tap on a scrollbar's track scrolls by a page; and on a device with touch only, a row with a menu shall show, at its end, a button that opens the same menu with one tap, drawn by the renderer and not a widget of the document, as MS-20's mark area is. Its form is KmsConsole's and the owner's (§17, question 6).
+- **TI-22 (M).** There is no on-screen keyboard (W, this time). A host for a device with touch only shall not show a screen whose only way on is typing (a text entry or a secret entry). A firmware with a keyboard attached is not this case.
+- **TI-23 (S).** On a device with touch only, each touch target should measure at least 7 mm each way on the panel (about 48 physical pixels at 173 dots per inch), as WCAG 2.5.5's 44 × 44 CSS pixels intend; the scale (§17, question 1) is chosen with this in mind, and `manyui-raster`'s row and button heights are measured at that scale.
+- **Accessibility note.** The panel has no assistive technology: no screen reader and no AccessKit. The document's text equivalents (an instrument's `text`, an image's `alt`) stay, so the same screen is accessible where it is also shown on the desktop or the web. Contrast and colour rules are unchanged (KMS design §5.3), and colour is never the only sign of a state.
+
+### 13.8 Other renderers
+
+- **TI-24 (S).** `web` should agree with these rules where the browser lets it: a tap focuses, a double tap activates (MUI-034), a long press opens the menu (IA-20, IA-27), a drag scrolls natively and activates nothing. No change to `web` is required by this draft.
+- **TI-25 (S).** `manyui-desktop` should feed `winit`'s touch events to the same recogniser.
+
+### 13.9 Tests
+
+- **TI-26 (M).** The recogniser's tests shall cover: a tap on a button and on a row, a double tap, a slow tap on a button (TI-11), a long press with and without a menu, a lift after a long press acting on nothing, a drag past the threshold never activating even when it comes back, a lift on another target, a second contact cancelling, the deadline and its call, and the threshold at each scale. `manyui-raster`'s tests shall show that a drag moves no focus, emits `need` on a windowed table and moves a splitter, and that no cursor is drawn for touch. The simulator's headless goldens replay scripted gestures (MC-40).
+
+## 14. Non-goals
+
+- **Slint**, excluded by the owner (MUI-053: `gui-slint` is archived).
+- **LVGL**, as a renderer or beside one: considered and not chosen (§15).
+- **Running `web` on the microcontroller**: there is no browser. The library's AFM front end for instruments stays the web's; the panel draws instruments natively (MUI-056).
+- An on-screen keyboard, gestures with several contacts, kinetic scrolling (W, this time).
+- Drivers, a hardware abstraction layer or a kernel interface in ManyUI-rs (MC-06).
+- Private views on the microcontroller (MC-05), and speech or other assistive technology there.
+
+## 15. Alternatives considered
+
+- **LVGL** (the manufacturer's demos use it). Not chosen: a second engine with its own widgets and focus model, goldens that would differ from `manyui-raster`'s, and basic Arabic and bidirectional support only, against MUI-057. The point is one document and one renderer on every graphical target (MC-01).
+- **`fontdue` instead of `harfrust` and `swash`.** Rejected: it does not shape, so Arabic would be wrong and the panel's frames would differ from KMS's (MC-02, MC-22).
+- **`postcard`** for remote hosts. Rejected (MC-45). **CBOR**: pending the owner (MC-44).
+- **`AtomicU64` kept where available, `portable-atomic`, an ID given by the host.** Not chosen (MC-16).
+- **A canvas in RGB565 from the start.** Not chosen: blending in RGB565 would give other pixels than KMS and the desktop, and the goldens would split. Step A converts on copy; step B keeps XRGB8888 blending per band (MC-29).
+- **Acting on a tap's release later, once the frame showing the focus is presented.** Not chosen: the person lifted the finger before seeing the focus, and the gate's rule is that nothing acts on a frame the person has not seen (TI-05).
+- **Focus at touch-down on every target**, as a mouse press. Not chosen for rows and tiles: a drag that starts on a row, the commonest way to scroll a list, would select it and tell the host (TI-06).
+
+## 16. Order
+
+Effort figures are rough indications from the read-only audit, for one person, not commitments.
+
+1. The owner's decisions (§17) and this draft, reviewed by Installer (core, gate), KmsConsole (raster), DesktopApp and ClusterConsole.
+2. `manyui-core` and `manyui-gate` without `std`, `manyui-json`'s `std` feature, the gate's `AtomicU32`, the `bidi` move and the check of MC-10 (MC-07 to MC-18): two to three days, Installer's review.
+3. `manyui-raster` without `std`: `libm`, the hasher, the bounded glyph cache, the logo feature, the RGB565 copy of step A, goldens reviewed by the owner; then the simulator (MC-39 to MC-41): one and a half to two and a half weeks, KmsConsole's review.
+4. The firmware, in Temporix's repositories (on Temporix's kernel or on esp-hal): the RGB panel with two buffers in PSRAM, the vertical-sync counter and the acknowledgement (MC-31 to MC-35), the backlight, the GT911 driver, the user interface task on the second core: two to three weeks, depending on esp-hal's support of the chip's display peripheral, which is new.
+5. The touch recogniser and its rules (§13) in `manyui-raster`, the simulator and KMS touch screens: about a week.
+6. The measurements on the board (MC-37, MC-38); then, only if they ask for it, band rendering (MC-29, one to two weeks) and an atlas (MC-30, days).
+7. Trend charts and the stage-2 controls of MUI-056, each specified first in its own draft, then implemented; their effort is estimated by those drafts.
+
+## 17. Open questions
+
+**The owner**
+1. The 7-inch panel's scale. At about 173 dots per inch, `Scale::for_display` picks 2×, a logical 512 × 300: MUI-044's compact class, regions one at a time, room for one gauge (200 × 160 at scale 1, MUI-056 §5) and a few rows. Forced 1× gives 1024 × 600 (expanded class) with small text; 1.25× gives 819 × 480 and 1.5× gives 683 × 400 (medium class). Keep 2× from the dots per inch, or force a scale for this panel? Captures in the simulator at the panel's physical size would help decide.
+2. The split without `std` as proposed: `manyui-core` and `manyui-gate` always without `std`, `manyui-json` and `manyui-raster` with a default `std` feature (§4)?
+3. Hosts: in the same binary only, remote, or both? CBOR yes or no (MC-44)?
+4. The logo on the panel: rasterised at build time, or absent (MC-24)?
+5. Arabic and Hebrew fonts: always embedded (about 1.8 MB of 16 MiB of flash), or subsets or builds per language? The conditions of the OFL for subsets, and any reserved font names, are to be verified first.
+6. Touch: the long-press duration (500 ms proposed), the movement threshold (8 logical pixels proposed), a double tap for rows or single-tap activation on a device with touch only (MUI-034 keeps the double tap for rows and lets a host choose single-click activation for tiles), and the menu button at the end of a row (TI-21).
+7. The firmware base, Temporix's kernel or esp-hal; the user interface on the second core, and its priority below the real-time tasks (MC-04).
+8. The priority of trend charts and of the stage-2 controls of MUI-056, each specified first.
+9. MUI-056's status: `instruments.md` (line 3) and `specification.md` (MUI-056) say "not implemented", while the twelve stage-1 kinds are drawn on `manyui-raster` main. This draft only notes it and does not change MUI-056.
+
+**Installer (`manyui-core`, `manyui-gate`)**
+10. Is `AtomicU32` with the gate closed on exhaustion (MC-14, MC-15) acceptable in the audited gate, rather than `AtomicU64` kept where the target has it (MC-16)?
+11. Is `manyui-core` without `std` unconditionally (MC-07), with `BTreeSet` in validation and `manyui-cli`'s `bidi` moved into it (MC-12), acceptable for Installer's builds?
+
+**KmsConsole (`manyui-raster`)**
+12. The changes shared with KMS: `libm` with `std` too (goldens may move by a pixel, MC-17), the bounded glyph cache (MC-21), `resvg` behind a default feature (MC-24), the RGB565 copy (MC-26) and the touch recogniser (§13). Acceptable on `manyui-raster` main?
+13. Should KMS take MC-31's rule (presented at the end of the first complete scan-out after the flip, not at the flip event)? Is a touch device recognised by `BTN_TOUCH` with `INPUT_PROP_DIRECT` (TI-17)? What form for the menu button of TI-21?
+
+**DesktopApp (`manyui-desktop`)**
+14. `winit`'s touch events through the same recogniser (TI-25), and the simulator's window as an example in `gui-desktop` (MC-41)?
+
+**ClusterConsole (`web`)**
+15. Does `web`'s touch agree with TI-24 as it stands (the browser's long press for `contextmenu`, native drag scrolling), or is something to align?
+
+**Temporix**
+16. Is the GT911's interrupt line wired (it is not in the pin table read so far), or is the controller polled? Does esp-hal drive the chip's RGB display peripheral with two buffers in PSRAM and an interrupt at each vertical sync, and does the panel's pixel clock need bounce buffers (MC-35)? Could Temporix's own emulator model the display peripheral and the touch controller later, so that the firmware's part runs without the board too (C)?
+
+## 18. Changes to other drafts, once approved
+
+- KMS graphical renderer §6.2: "Touch: a tap is a click; there are no gestures" becomes "Touch: MUI-076 §13 (tap, long press, drag; no cursor)".
+- `manyui-gate`, "Identity scope": IDs from a 32-bit counter (MC-14).
+- `manyui-cli`: `bidi` re-exported from `manyui-core` (MC-12).
+- MUI-056's status is the owner's to update (§17, question 9); not changed here.
+
+## 19. References
+
+- [KMS graphical renderer](kms-graphical-renderer.md): §3.1, §3.2, §4.3, §5.3, §6.2 (MUI-052), §6.4 (KG-01, KG-02, KG-08d, KG-09).
+- [Instruments](instruments.md) (MUI-056): §5. [Unicode text](unicode-text.md) (MUI-057): UT-20, UT-33.
+- [Desktop backend](desktop-backend.md) (MUI-053). [Desktop adopter](desktop-adopter.md): MUI-061 IA-20, IA-25, IA-27, MUI-062, MUI-064.
+- [Layout regions](layout-regions.md) (MUI-070): LR-22, LR-26, LR-27. [Multi-selection](collection-multiselect.md) (MUI-069): MS-20, MS-21. [Modified keys and row menus](modified-keys-menu.md) (MUI-068).
+- [Specification](../specification.md): MUI-022, MUI-026, MUI-029, MUI-034, MUI-044, MUI-050, MUI-054.
+- Temporix's specification: `docs/m0/esp32s31-hardware.md`, `docs/m0/guition-jc1060f570c.md`.
+- `manyui-rs` main `8249789`: `manyui-gate/src/lib.rs` (70, 74), `manyui-core/src/instrument/mod.rs` (384), `manyui-json/src/lib.rs` (826). `manyui-raster` main `671aa46`: `Clicks`, `Targets::hit`, `Scale::for_display` (`src/layout.rs`), `Cargo.toml`.
+
+## 20. Review history
+
+1. **Draft** (2026-12-28): MC-01 to MC-45 and TI-01 to TI-26, asked by the owner via Temporix, from the read-only audit of `manyui-rs` `8249789` and `manyui-raster` `671aa46`. Submitted to the owner, Installer, KmsConsole, DesktopApp and ClusterConsole.
