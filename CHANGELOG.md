@@ -4,6 +4,7 @@
 
 ### Added
 
+- MUI-069 MS-33, the owner approved Installer's order (2026-12-28): the selection mark `* ` goes before the row's number in every text renderer, line mode included, so a row reads `> * 4) / name` (focus mark, selection mark, number, icon marker, name); MS-32's examples, MS-32a's goldens and MUI-071's GV-11a follow. Assisted-by: AI.
 - MUI-075, approved draft (the owner, 2026-12-28). DesktopApp, KmsConsole and ClusterConsole still to consult. Assisted-by: AI.
 - MUI-071, Installer's decision on very narrow trees (2026-12-28, option (a)): GV-11, one lead form per tree, `(depth N) ` with the most levels that leave eight columns of the deepest name, else `(N) `, else the shorter lead and on a tie the most levels; nothing changes without an imposed width or without icons; below about 20 useful columns names may still disappear. Noted for later: MUI-031's ` +N` hidden-column count reserved only when the header needs it. Assisted-by: AI.
 - MUI-071, Installer approved the text of its step 2 review (2026-12-28), with a precision: GV-11, a tree row whose indentation is drawn shorter than its depth shows `(depth N)`, as `manyui-core`'s `collection_lines` already does beyond `TREE_INDENT_LEVELS` (16), so that two levels never look alike. Assisted-by: AI.
