@@ -94,7 +94,7 @@ On 2026-12-26 FileManager, a file manager on `manyui-core`, `manyui-tui` and `gu
 
 ## FileManager: waking the event loop
 
-On 2026-12-27 FileManager asked (its request R10) that a background task, such as a directory listing, a copy's progress or a thumbnail's decoding, can wake the loop of `manyui-desktop` and `manyui-tui`, so that the host shows a new document without polling. The owner approved it as a draft: MUI-074 ([waking the event loop](architecture/event-loop-waker.md)), reviewed by FileManager on 2026-12-27. A `Waker` in `manyui-core` carries no data and is never an input: it only makes the loop return to the host, wakes coalesce, and a wake after the loop has ended does nothing. Line mode, `web` and `webterminal` are won't this time. Order: the specification (Installer and FileManager, then DesktopApp), `manyui-tui` and `manyui-desktop` with their tests, then FileManager's pilot.
+On 2026-12-27 FileManager asked (its request R10) that a background task, such as a directory listing, a copy's progress or a thumbnail's decoding, can wake the loop of `manyui-desktop` and `manyui-tui`, so that the host shows a new document without polling. The owner approved it as a draft: MUI-074 ([waking the event loop](architecture/event-loop-waker.md)), reviewed by FileManager on 2026-12-27 and by Installer on 2026-12-28. A `Waker` in `manyui-core` carries no data and is never an input: it only makes the loop return to the host, wakes coalesce, and a wake after the loop has ended does nothing. Line mode, `web` and `webterminal` are won't this time. Order: the specification (Installer and FileManager, then DesktopApp), `manyui-tui` and `manyui-desktop` with their tests, then FileManager's pilot.
 
 ## Browser adapters
 
