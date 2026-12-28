@@ -5,7 +5,7 @@ SPDX-License-Identifier: MIT
 
 # Initial focus chosen by the host (MUI-075, draft)
 
-Status: **draft**, asked by FileManager (2026-12-28), relayed by the coordinator; the owner let it go to drafting. Not approved by the owner. Not implemented. Requirements IF-01 to IF-32. To be reviewed by Installer (core, gate, TUI, line mode) and FileManager, then by DesktopApp (`manyui-desktop`, accessibility), KmsConsole (`manyui-raster` on KMS) and ClusterConsole (`web`).
+Status: **draft**, asked by FileManager (2026-12-28), relayed by the coordinator; the owner let it go to drafting. Reviewed by FileManager (2026-12-28); Installer's review (core, gate, TUI, line mode) pending, then DesktopApp (`manyui-desktop`, accessibility), KmsConsole (`manyui-raster` on KMS) and ClusterConsole (`web`). Not approved by the owner. Not implemented. Requirements IF-01 to IF-33, with IF-06a and IF-16a.
 
 Requirements use EARS. Priorities use MoSCoW: **M** must, **S** should, **C** could, **W** won't (this time).
 
@@ -29,7 +29,7 @@ This draft lets the document name the zone that gets the focus when the screen i
 
 - **IF-01 (M).** The initial focus shall be the host's choice of the focus zone for a new screen, and nothing more: it moves no row, selects nothing, activates nothing and gives no intent. It is a document mark, as a region is (LR-01), not a key and not an event.
 - **IF-02 (M).** The initial focus shall be opt-in. A document without it shall keep its construction, equality, `Debug`, screen ID, `manyui-document/1` JSON, line output, TUI output and raster goldens byte-identical (CR-01, CR-07), and every renderer shall pick its first focus exactly as today.
-- **IF-03 (M).** An initial focus that cannot be honoured shall be refused when the document is built, never silently replaced by another focus (the rule of `set_focused_choice`: "focus is never moved to another choice instead"). Renderers honour every initial focus the core accepts; IF-24 is the one exception, and names the fallback.
+- **IF-03 (M).** An initial focus that cannot be honoured shall be refused when the document is built, never silently replaced by another focus (the rule of `set_focused_choice`: "focus is never moved to another choice instead"). A widget that is absent or not a focus zone, a disabled one, an empty collection, or a zone in a region the person collapsed is a validation error, never a fallback to `first_focus()`: the host knows each of these from the data it builds the document from, as it knows a window's row cap. Renderers honour every initial focus the core accepts; IF-24 is the one renderer-side exception, and says why it is not a silent fallback.
 
 ## 3. Model
 
@@ -44,10 +44,13 @@ A focus zone, for this draft, is one of: a `Tree`, `Table` or `Tiles` holding at
 
 - **IF-04 (M).** `manyui-core` shall refuse an initial focus whose ID names no widget of the document, or names a widget that is not a focus zone, such as a `Group` (a region included: the host names the zone in it), a `Text`, a `Link`, a drawing area or an instrument (`initial-focus.widget`).
 - **IF-05 (M).** `manyui-core` shall refuse an initial focus on a disabled `TextEntry`, `SecretEntry` or `Choice` (`initial-focus.disabled`).
-- **IF-06 (M).** `manyui-core` shall refuse an initial focus on a `Tree` or `Table` that holds no row and whose `total` is 0, or on `Tiles` with no tile (`initial-focus.empty`), since no controller has a zone there. A windowed collection that holds rows is accepted (MUI-026).
-- **IF-07 (M).** Setting the mark shall return a `Result`, its checks run when it is set and again by every later builder that adds or replaces widgets (`with_footer`, `with_region`), with the same errors, as FV-01 does, so that no order of calls gives a document whose initial focus is invalid. Setting it twice replaces it.
+- **IF-06 (M).** `manyui-core` shall refuse an initial focus on a `Tree` or `Table` that holds no row and whose `total` is 0, or on `Tiles` with no tile (`initial-focus.empty`), since no controller has a zone there. A windowed collection that holds rows is accepted (MUI-026). A table that empties between two documents is known to the host, which names another zone (FileManager's answer, 2026-12-28).
+- **IF-06a (M).** `manyui-core` shall refuse an initial focus inside a region whose split hint has `collapsed` set (LR-31), which is how the person's own collapse comes back from their `SplitIntent` (LR-27, LR-28) (`initial-focus.collapsed`). No renderer shall expand such a region for an initial focus: that would override the person's choice without the host knowing, and the host's next `SplitHint` would contradict the screen. The host names another zone instead; FileManager puts it on the file table (FileManager's answer, 2026-12-28). A collapse the renderer makes for lack of room is not this case (IF-16).
+- **IF-07 (M).** Setting the mark shall return a `Result`, its checks run when it is set and again by every later builder that adds or replaces widgets (`with_footer`, `with_region`), with the same errors, as FV-01 does, so that no order of calls gives a document whose initial focus is invalid. Setting it twice replaces it. `with_split_hint` is such a builder, for IF-06a.
+
+The refusals of IF-04 to IF-06a are one core error, `DocumentError::InitialFocus { widget, problem }`, whose `InitialFocusProblem` is `Widget`, `Disabled`, `Empty` or `Collapsed` (non-exhaustive), each with the code above, as `RegionProblem` gives the `region.*` codes.
 - **IF-08 (M).** A `PrivateView` (a document holding a `Slot`) shall carry no initial focus (`OnScreenError::InitialFocusInPrivateView`). A private view already refuses entries (SI-24) and regions (LR-35); its focus is the renderer's rule, and a host gains nothing there that would be worth a focus of its own on a screen that shows a recovery key.
-- **IF-09 (M).** `manyui-document/1` shall write the mark as a top-level `"initial_focus": "<widget ID>"`, absent when none. A decoder shall refuse an empty string or a non-string (`json.shape`) and give IF-04 to IF-06's codes for the rest, so that decoding then encoding gives back the same bytes. An older decoder refuses the key (`deny_unknown_fields`); a host that must talk to an older `web` component leaves it out. The JSON Schema's description lists the new codes.
+- **IF-09 (M).** `manyui-document/1` shall write the mark as a top-level `"initial_focus": "<widget ID>"`, absent when none. A decoder shall refuse an empty string or a non-string (`json.shape`) and give IF-04 to IF-06a's codes for the rest, so that decoding then encoding gives back the same bytes. An older decoder refuses the key (`deny_unknown_fields`); a host that must talk to an older `web` component leaves it out. The JSON Schema's description lists the new codes.
 - **IF-10 (S).** In a MUI-066 template, the mark should be written as a top-level `initial_focus` (TP-04), a literal or `{ param = "initial_focus" }` (TP-10). It may be a parameter, as a split hint may (LR-39): where the person came from is run-time state, and the filled document is checked by the core like any other.
 
 A full-view document (MUI-072) may carry an initial focus: on an erase confirmation, it is how a host puts the focus on Back or a safe choice (IF-20).
@@ -62,7 +65,8 @@ A full-view document (MUI-072) may carry an initial focus: on an erase confirmat
 
 ## 5. Regions
 
-- **IF-16 (M).** When the initial focus is in a region that the first frame would not show (collapsed into the region bar one at a time, or behind the menu button in `web`'s compact class), the renderer shall show that region, as LR-20 and LR-21 do for a host's `focused`: one at a time, the region shown is the one holding the focus, and `Main` is collapsed into the region bar (LR-10a). LR-13 applies: the renderer does not collapse a region that holds the focus, so a split hint with `collapsed` set (LR-31) yields while the focus is there, as it does when F6 enters that region.
+- **IF-16 (M).** When the initial focus is in a region that the renderer collapsed by itself for lack of room, with no intent from the person (collapsed into the region bar one at a time, or behind the menu button in `web`'s compact class), the renderer shall show that region, as LR-20 and LR-21 do for a host's `focused`: one at a time, the region shown is the one holding the focus, and `Main` is collapsed into the region bar (LR-10a). The host does not see such a collapse, which depends on the room the renderer has, so it cannot avoid it, and showing the region overrides no choice of the person's. LR-13 then keeps the region shown while it holds the focus.
+- **IF-16a (M).** A region the person collapsed on purpose (LR-31) is a different case: the core refuses an initial focus in it (IF-06a), so no renderer meets one there, and LR-13 never has to choose between the focus and the person's collapse on a new screen. What a renderer does when a later revision collapses, on purpose, the region that holds the focus stays MUI-070's (LR-13, LR-31), not this draft's.
 - **IF-17 (M).** The region that holds the initial focus shall be the active region: F6 moves to the next region from it, Shift+F6 to the previous one (LR-18), and LR-25 marks it. LR-19's memory starts with the initial focus as that region's last zone; the other regions start empty, so F6 into `Main` reaches `Main`'s first zone, `first_focus()`.
 - **IF-18 (M).** In the stacked arrangement, and on a screen without regions, the first frame shall follow the renderer's own rule for a new screen: `manyui-raster` and the desktop open at scroll offset 0 (KG-01); `manyui-tui` keeps the focus in view, as it does after `set_focused_choice`. Where the first frame does not draw the focused row or zone whole in view, the first key that would act on it only reveals it and acts on nothing (MUI-029, KG-08, KG-08a, LR-20).
 
@@ -73,7 +77,7 @@ A full-view document (MUI-072) may carry an initial focus: on an erase confirmat
 - **IF-21 (W).** A destructive mark on `Choice`, so that the core could refuse IF-20's case itself, this time. If a later draft adds one, IF-20 becomes a refusal (`initial-focus.destructive`).
 - **IF-22 (M).** The initial focus may be an enabled `SecretEntry` (IF-04), once MUI-073 makes it a zone: a sign-in form whose user name the host already knows puts the focus on the password, as SI-03 lets a host do with `set_focused_entry`. SI-10 applies: on a new screen, the secret's keys are dropped until a frame that shows the secret with the focus is drawn or presented, so nothing typed for the previous screen lands in it. SI-25 applies: the focus entering it is announced with the label, the role and the count, never a character.
 - **IF-23 (M).** Echo and speech rules stay those of MUI-047 and SI-27, whatever has the initial focus: a document holding a `SecretEntry` keeps echo off, even while the initial focus is on a text entry beside it.
-- **IF-24 (M).** Where a renderer does not make a secret entry a zone (`web`, SI-30; any renderer before it implements SI-01), it shall treat an initial focus on a secret entry as absent and keep `first_focus()`, then its own first focus. This is IF-03's one exception: the renderer cannot focus what it does not make focusable, and the secret is never drawn as focused there.
+- **IF-24 (M).** Where a renderer does not make a secret entry a zone (`web`, SI-30; any renderer before it implements SI-01), it shall treat an initial focus on a secret entry as absent and keep `first_focus()`, then its own first focus. This is IF-03's one exception, and it is not a silent fallback: it depends on a fixed, documented property of the renderer (SI-30), never on the document's data, so the host knows it before it builds the document, and the same document is valid and honoured wherever a secret entry is a zone. Refusing it instead would make `web` refuse a sign-in document that every other renderer draws. The secret is never drawn as focused there. Installer is asked to confirm (§11).
 
 ## 7. Renderers and assistive technology
 
@@ -85,9 +89,11 @@ A full-view document (MUI-072) may carry an initial focus: on an erase confirmat
 
 ## 8. Tests
 
-- **IF-30 (M).** `manyui-core` and `manyui-json` shall test each refusal of IF-04 to IF-08 with its code, the order of builders (IF-07), a round trip of `"initial_focus"`, and that a document without the mark encodes byte-identically (IF-02).
+- **IF-30 (M).** `manyui-core` and `manyui-json` shall test each refusal of IF-04 to IF-08 with its code, IF-06a whichever of the mark and the split hint is set first, the order of builders (IF-07), a round trip of `"initial_focus"`, and that a document without the mark encodes byte-identically (IF-02).
 - **IF-31 (M).** `manyui-gate` shall test: a new screen with the mark focuses it; a revision with a changed mark does not move the focus (IF-12); `None` keeps it and a different `Some(id)` is refused with nothing replaced (IF-14); Enter before the first presented frame acts on nothing (IF-19).
-- **IF-32 (M).** Each renderer shall test FileManager's case: a browser with `Navigation` and `Main`, a question screen, then the browser again with the initial focus on the places tree and its `focused` row. `manyui-tui` at 80 × 24 (one at a time: the places shown, `Main` named in the region bar) and at 120 × 40 (side by side, the places' title marked by LR-25), then F6 reaching `Main`'s first zone; `manyui-cli` with the places as the active region and the numbers unchanged; `manyui-raster` goldens and the AccessKit focus node; `web` with and without DOM focus inside the component; `webterminal` by buffer parity with the TUI. Each renderer also tests an initial focus on a text entry in `Toolbar` and on a choice, and IF-24's fallback where it applies.
+- **IF-32 (M).** Each renderer shall test FileManager's case: a browser with `Navigation` and `Main`, a question screen, then the browser again with the initial focus on the places tree and its `focused` row. `manyui-tui` at 80 × 24 (one at a time: the places shown, `Main` named in the region bar) and at 120 × 40 (side by side, the places' title marked by LR-25), then F6 reaching `Main`'s first zone; `manyui-cli` with the places as the active region and the numbers unchanged; `manyui-raster` goldens and the AccessKit focus node; `web` with and without DOM focus inside the component; `webterminal` by buffer parity with the TUI. Each renderer also tests an initial focus on a text entry in `Toolbar` and on a choice, IF-24's case where it applies, a region the renderer collapsed for lack of room shown for the focus (IF-16), and, in the core, a region the person collapsed refused (IF-06a).
+
+- **IF-33 (W).** A scroll position in the initial focus, this time and as a non-goal: the target row may have moved or disappeared since the person left, so a saved position would point at the wrong rows. Within a tree or table, the renderer makes the widget's `focused` row visible, as it already does (MUI-027); FileManager puts `focused` on the row next to the forgotten one (FileManager's answer, 2026-12-28).
 
 ## 9. Alternatives considered
 
@@ -96,11 +102,12 @@ A full-view document (MUI-072) may carry an initial focus: on an erase confirmat
 - **C. A controller call, `set_focused_zone`, as SI-03's `set_focused_entry`.** Not chosen: `web` and `webterminal` receive documents, not controller calls, and the gate's new-screen paths (`replace_document`, `replace_document_focused`) would each need another argument. SI-03 stays, for moves on a screen already shown.
 - **D. Infer the zone from the tree's or table's `focused`.** Not chosen: every collection may carry a `focused` row (the file table does), so it is ambiguous, and it would change where the focus starts for documents that exist today, against IF-02.
 - **E. Name a region, not a zone,** and let LR-19's rule pick its first zone. Not chosen for now: FileManager needs a given tree, and a region's first zone is what `first_focus()` already gives for `Main`. A could for later.
+- **F. Show a region the person collapsed when the initial focus is in it,** as the first draft did through LR-13. Rejected by FileManager (2026-12-28): it overrides the person's choice without the host knowing, and the next `SplitHint`, still `collapsed`, would contradict the screen. Refused by the core instead (IF-06a).
 
 ## 10. Order
 
 1. This draft, reviewed by Installer (core, gate, TUI, line mode) and FileManager, then by DesktopApp, KmsConsole and ClusterConsole, and the owner's go.
-2. `manyui-core` and `manyui-json` with `manyui-gate` and `manyui-tui` (Installer's review): the mark and its checks (IF-04 to IF-09), `GateError::FocusConflict` (IF-14), `DocumentController::new` (IF-25), `manyui-cli`'s active region (IF-26), the tests of IF-30 to IF-32; `manyui-cells` follows. Goldens show that documents without the mark are unchanged.
+2. `manyui-core` and `manyui-json` with `manyui-gate` and `manyui-tui` (Installer's review): the mark and its checks (IF-04 to IF-09, with IF-06a), `GateError::FocusConflict` (IF-14), `DocumentController::new` (IF-25), `manyui-cli`'s active region (IF-26), the tests of IF-30 to IF-32; `manyui-cells` follows. Goldens show that documents without the mark are unchanged.
 3. `manyui-raster` and `manyui-desktop`: `RasterController::new`, the AccessKit focus, KMS through `manyui-raster` (IF-27), then the Orca run (IF-29).
 4. `webterminal` (a pin bump, with the parity test) and `web` (IF-28).
 5. `manyui-template`: the `initial_focus` key (IF-10).
@@ -110,27 +117,30 @@ A full-view document (MUI-072) may carry an initial focus: on an erase confirmat
 
 **Installer (core, gate, TUI, line mode)**
 1. Refuse a conflicting focused choice on a new screen (IF-14, `GateError::FocusConflict`), or let the focused choice win, as it does over `first_focus()` today?
-2. Refuse an empty collection (IF-06, `initial-focus.empty`), or fall back to `first_focus()`? Refusal is the codebase's style, but the condition depends on the host's data.
+2. ~~Refuse an empty collection (IF-06, `initial-focus.empty`), or fall back to `first_focus()`? Refusal is the codebase's style, but the condition depends on the host's data.~~ Answered by FileManager (2026-12-28): refuse, never a silent fallback, for consistency with the window's row cap; a table that empties between two documents is known to the host (IF-03, IF-04 to IF-06). Installer may still object.
 3. Is the refusal in a private view (IF-08) right for your recovery-key notice, or does it need a focused choice there? Does your passphrase screen want the initial focus on its `SecretEntry` (IF-22), or do you keep `set_focused_entry` (SI-03)?
 4. Line mode: is making the initial focus's region the active one (IF-26) the right reading of LR-37's "the region holding the focus the host set"?
 
+5. Is IF-24's exception for a secret entry in `web` acceptable as drafted (the renderer keeps `first_focus()`, because a secret entry is never a zone there), or should the core refuse an initial focus on a secret entry for documents meant for `web`, which it cannot know?
+
 **FileManager**
-5. Is a zone, with the row from the tree's `focused`, enough, or do you also need the scroll position of the places restored?
-6. When you return to a sidebar whose region the person collapsed on purpose (LR-31), should the region be shown for the focus (IF-16, as drafted), or should you clear `collapsed` in your hint yourself, and the core refuse the combination?
+6. ~~Is a zone, with the row from the tree's `focused`, enough, or do you also need the scroll position of the places restored?~~ Answered by FileManager (2026-12-28): zone and row are enough; no scroll position, since the target row may have moved or disappeared, and the renderer makes the `focused` row visible as it already does (IF-33, **W**). After "Forget Server", the focus goes back to the sidebar, on the row next to the forgotten one.
+7. ~~When you return to a sidebar whose region the person collapsed on purpose (LR-31), should the region be shown for the focus (IF-16, as drafted), or should you clear `collapsed` in your hint yourself, and the core refuse the combination?~~ Answered by FileManager (2026-12-28): the core refuses it (IF-06a, `initial-focus.collapsed`), and FileManager names the file table instead; a region is never expanded implicitly. A collapse the renderer makes for lack of room, which the host does not see, is shown for the focus (IF-16, IF-16a).
 
 **DesktopApp**
-7. Is AccessKit's focus on the zone's node in the first tree update (IF-27) announced by Orca after the window's name, or does it need the tree to be sent first and the focus in a second update?
+8. Is AccessKit's focus on the zone's node in the first tree update (IF-27) announced by Orca after the window's name, or does it need the tree to be sent first and the focus in a second update?
 
 **KmsConsole**
-8. Should `manyui-raster` scroll an initial focus outside `Main` into view on the first frame, rather than open at offset 0 (KG-01, IF-18)?
+9. Should `manyui-raster` scroll an initial focus outside `Main` into view on the first frame, rather than open at offset 0 (KG-01, IF-18)?
 
 **ClusterConsole (`web`)**
-9. Is the DOM focus rule of IF-28 (moved only when it was already inside the component) right for your console, and should `webterminal` treat a secret entry as `web` does (IF-24) rather than as the TUI does (SI-19)?
+10. Is the DOM focus rule of IF-28 (moved only when it was already inside the component) right for your console, and should `webterminal` treat a secret entry as `web` does (IF-24) rather than as the TUI does (SI-19)?
 
 ## 12. Changes to other drafts, once approved
 
 - MUI-070 LR-17: "A host's initial focus (MUI-075) or focus still takes precedence."
 - MUI-070 LR-37: the active region of a new screen is the one holding its initial focus (IF-26).
+- MUI-070 LR-31: a region whose hint says `collapsed` holds no initial focus (IF-06a).
 - KMS graphical renderer KG-01: "The first focus is the document's initial focus (MUI-075), else unchanged: …"
 - `manyui-gate`: `GateError` gains `FocusConflict` (it is non-exhaustive).
 
@@ -147,3 +157,4 @@ A full-view document (MUI-072) may carry an initial focus: on an erase confirmat
 ## 14. Review history
 
 1. **Draft** (2026-12-28): IF-01 to IF-32, for FileManager's request, relayed by the coordinator; option (a) of the request as the proposal, option (b) as alternative B.
+2. **FileManager's review** (2026-12-28): (a), the rejection of (b), the precedence (IF-13), no select on arrival (IF-19) and new screens only (IF-12) agreed. Zone and row are enough, and a scroll position is a non-goal (IF-33, **W**). An initial focus in a region the person collapsed is refused by the core (IF-06a, `initial-focus.collapsed`, `DocumentError::InitialFocus`), never expanded (alternative F); a collapse the renderer makes for lack of room is shown for the focus (IF-16, IF-16a). Every invalid initial focus is a validation error, never a fallback (IF-03, IF-06); IF-24 says why the `web` secret-entry case is not a silent fallback, for Installer to confirm. Installer's review pending.
