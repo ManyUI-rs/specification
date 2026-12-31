@@ -166,6 +166,15 @@ Guidance for 1024 × 600 with step A; measurements on the board replace it.
 | Image size (`llvm-size`), core, gate and json together with the allocator and the provisional renderer and controller, so not ManyUI-rs alone | `.text` 82,610 → 458,284 bytes (+375,674, 367 KiB); `.rodata` 17,152 → 104,564 bytes (+87,412, 85 KiB) |
 | The gate | 9 presented acknowledgements, 0 stale, 1 key refused before its revision was on screen (correct); `invalidate()` wired but not exercised, since the kernel does not yet report a lost panel (MC-33) |
 
+**With the depth bound** (informative; Temporix tests evidence series `emu-hmi-manyui-2026-12-31-an`, tests `8940ac3`, `manyui-rs` `3a34943`, the reference integration calling `manyui_json::decode` alone). Measured on the emulated S31:
+- Stack for JSON deeper than 70 levels: every form is refused as `json.depth` with 2,528 bytes of stack, the decoder included.
+- Stack for 32 groups (66 levels): 34,096 bytes, exactly the fit.
+- Worst case: 35,824 bytes, for 34 groups at 70 levels refused as `too-deep` after parsing.
+- Stack for leaves in 32 groups: a drawing takes 34,496 bytes and 288,372 cycles; an instrument (68 levels) takes 34,600 bytes.
+- Change from `9d38ab3` at the same input: 32 bytes more stack at every depth.
+- Cycles: a successful decode costs 10.7 to 11.7 % more for groups. The 982-byte interface document goes from 125,972 to 130,958 cycles (+4 %), which the reference integration finds acceptable.
+- Cost of the depth scan: it tracks line and column, so it costs about 40 % more per byte than a scan without positions. A refusal stops at the first level too deep, about 28,200 cycles for a document of groups.
+
 - **MC-55 (S).** A task that decodes documents should size its stack for the deepest document it accepts, not for the documents it usually shows, since decoding recurses once per JSON level. It should either accept every valid document, up to `manyui_json::MAX_JSON_DEPTH` (70 levels, `manyui-rs` branch `json-depth`, not merged yet), with a stack measured at that depth (about 36 KB for decoding alone on the reference integration, which gives its task 64 KiB), or refuse deeper documents by name before decoding, with `check_depth_within` and a depth of its own, sized from its own measurement. The drawing is measured again once `manyui-raster` runs in the task; the task's stack covers the larger of the two, plus what the task itself holds, since `decode` has returned before the drawing starts. The figures above are indicative, measured on an emulated ESP32-S31: another target, compiler or optimisation level gives others.
 
 ## 11. Simulator
@@ -387,3 +396,4 @@ Effort figures are rough indications from the read-only audit, for one person, n
 13. **Installer's agreement on MC-55** (2026-12-28): the new rule agreed. The drawing's stack is not added to decoding's: the task covers the larger of the two, since `decode` has returned before the drawing starts. Installer checked the figures' arithmetic, and on x86-64 (default release, and `opt-level=s` with fat LTO) that every leaf in 32 groups (text, drawing, instrument, untrusted, tiles, table, tree) stays below the group line extended to 70 levels, an instrument costing up to about 1.2 KB more than a text (§10).
 14. **Leaves in 32 groups on `riscv32imafc`** (2026-12-28, series `emu-hmi-manyui-2026-12-28-ak`): the reference integration measured a text, an instrument and a drawing in 32 groups; each stays below the group line at its own depth, and the 70-level figure, 35,792 bytes for `decode` alone, remains the one to size from (§10).
 15. **The owner's decision on question 8** (2026-12-31): trend charts before MUI-056's stage-2 controls; the trends are drafted as MUI-078 (branch `trends`), reviewed by Installer.
+16. **The depth bound adopted by the reference integration** (2026-12-31, series `emu-hmi-manyui-2026-12-31-an`): `manyui-rs` `3a34943` pinned, its own scan removed and `MAX_JSON_DEPTH` asserted at 70; the measurements with the bound are recorded in §10. The worst case, 35,824 bytes at 70 levels, matches MC-55's sizing.
