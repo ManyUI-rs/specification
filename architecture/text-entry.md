@@ -70,7 +70,7 @@ enum TextEdit {
 `Document::check_entry_intent(&intent)` checks the following:
 - the screen;
 - that the widget is an enabled `TextEntry`;
-- for an `Insert`, that the text is not empty, is at most 1024 bytes, and has no control character. A renderer removes control characters before it sends, and turns a pasted line break into a space;
+- for an `Insert`, that the text is not empty, is at most 1024 bytes, and has no control character. A renderer removes control characters before it sends, turns a pasted line break into a space, and turns each TAB (U+0009) into one space (U+0020) instead of removing it (the owner, 2026-12-31, at Installer's suggestion);
 - for `Caret(To(n))`, that `n` is at most the value's count and on a cluster boundary.
 - for an `Insert`, that it holds no right-to-left character (`IntentError::Direction`).
 
@@ -90,7 +90,7 @@ It does not check that the result fits `max_length`. The host clips or refuses, 
 **Keys, on the renderer side.** While a text entry has the focus:
 - printable characters, and the input method's committed text, give `Insert`;
 - Backspace and Delete give their edit. Left, Right, Home and End move the caret by grapheme cluster, and a press in the field gives `Caret(To(n))` at the nearest cluster boundary;
-- Ctrl+V pastes the clipboard as one `Insert`, line breaks turned into spaces and controls removed; Ctrl+C may copy the value, which is public;
+- Ctrl+V pastes the clipboard as one `Insert`, line breaks turned into spaces, each TAB turned into one space and the other controls removed, so that `name<TAB>size` gives `name size`, never `namesize` (the owner, 2026-12-31, at Installer's suggestion); Ctrl+C may copy the value, which is public;
 - Enter is the screen's Enter (OK, MUI-052) on a screen marked OK, and nothing elsewhere (**Enter in a field**, section 5), Escape is Back, and Tab and Shift+Tab move the focus;
 - no key gives type-ahead in a list.
 
