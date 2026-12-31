@@ -90,7 +90,7 @@ It does not check that the result fits `max_length`. The host clips or refuses, 
 - printable characters, and the input method's committed text, give `Insert`;
 - Backspace and Delete give their edit. Left, Right, Home and End move the caret by grapheme cluster, and a press in the field gives `Caret(To(n))` at the nearest cluster boundary;
 - Ctrl+V pastes the clipboard as one `Insert`, line breaks turned into spaces and controls removed; Ctrl+C may copy the value, which is public;
-- Enter is the screen's Enter (OK, MUI-052), Escape is Back, and Tab and Shift+Tab move the focus;
+- Enter is the screen's Enter (OK, MUI-052) on a screen marked OK, and nothing elsewhere (**Enter in a field**, section 5), Escape is Back, and Tab and Shift+Tab move the focus;
 - no key gives type-ahead in a list.
 
 **Input methods (IME).** The text being composed is the renderer's. It is drawn at the caret, underlined, and is never in the document or an intent. Only the committed text becomes an `Insert`. The desktop takes it from winit's `Ime` events, and the web from composition events. KMS has no input method in this stage: dead keys and compose come committed through xkb. `manyui-raster` takes the composing text and its cursor as a **draw-time parameter**, outside the document, so it is golden-tested yet never enters a frame's document or an intent.
@@ -98,6 +98,14 @@ It does not check that the result fits `max_length`. The host clips or refuses, 
 **TUI key API** (Installer's review of stage 1). `DocumentKey` gains `Edit(TextEdit)` and becomes `#[non_exhaustive]`. `DocumentController::decode_key(&self, event)` knows the focus and turns printable characters into inserts only while an entry has it; the free `decode_key` is unchanged for documents without an entry. `Outcome` gains `Entry(EntryIntent)`. Entries are focus zones after the lists, reached with Tab and Shift+Tab.
 
 ## 5. Renderers
+
+**Enter in a field** (every renderer; the owner, 2026-12-31, at FileManager's request, **breaking**). Enter in a `TextEntry`, or in a `SecretEntry` where it is a zone (MUI-073 SI-07), answers only a screen marked OK (MUI-052), and does nothing elsewhere.
+- **The first choice, only if enabled.** Enter in a field and OK are one act: both answer with the screen's first choice when it is enabled and is not an action (CA-03), and otherwise with nothing. They never fall through to a later choice: with Connect disabled and Save and connect enabled, Enter selects nothing; with Next disabled and Back enabled, Enter does not take Back.
+- **No choices.** On a screen marked OK without choices, both give the `confirm` outcome (`RasterOutcome::Confirm`, `confirm` in `web`), as before: Installer's text, secret and phrase questions.
+- **A list's cursor** (the reading chosen, provisional: the owner to confirm). Where a renderer draws a list's cursor as the selected option (`manyui-raster`, KG-06), a cursor the person moved there on purpose answers instead of the first choice, for OK and Enter in a field alike: an arrow or a press on a row of the list, or the host's focus given for the person's key (`FocusCause::Person`, which a new screen's focus is) or its initial focus on a choice (MUI-075). A cursor the renderer put there by itself never answers: the first enabled choice a new screen starts on, a screen marked OK whose entry or table holds the initial focus included, the one a revision falls back to, the one Tab puts into a list without a cursor. With no cursor that answers and an enabled first choice, the first Enter or OK puts the cursor on that choice and shows it, and the next one acts (KG-08d). The radio dot and the accessibility tree mark exactly what OK and Enter would take (KG-07), so nothing is marked on a screen without OK while a field has the focus.
+- **Guards kept.** A target not drawn whole in view, or one a revision moved, is shown first (KG-08a, KG-08d); Enter is held while an edit is in flight (section 4), never behind a secret key (SI-11).
+- **`manyui-tui`** draws no cursor in the choices while an entry has the focus, so Enter there always takes the first choice, once a frame has drawn it first and enabled: a revision that puts another choice first is drawn before Enter takes it. It has no `confirm` outcome (MUI-052: the TUI does not change): on a screen marked OK without choices, Enter in an entry still gives `Outcome::Continue`, and a host that answers such a screen reads `DocumentKey::Activate` with `focused_entry()` itself. No host does today; Installer's only entry is a `SecretEntry`, which is not a TUI zone.
+- A host marks OK only where its first choice is the screen's answer, never on a delete, power or drain screen. A host form with an entry and choices but no `with_ok()` loses Enter in its fields.
 
 **Text renderers (line mode, TUI, cells).**
 - When not focused, the field is drawn as `{label}{separator}{value}`, exactly as a `Text` holding that text, as `SecretEntry` is. The TUI marks the caret with reverse video when the entry has the focus.
@@ -126,7 +134,7 @@ It does not check that the result fits `max_length`. The host clips or refuses, 
 
 **`web`.** A real `<input>` would keep its own value, which breaks the rule of section 2. So the web draws the field like the raster does and listens for `beforeinput` and composition events on a focused element marked `contenteditable` with no content of its own, turning them into `TextEdit`s. ClusterConsole approved this design on 2026-12-25 (question 4); the alternative was an `<input>` reset from the document after each event. As implemented, following the review:
 - **Phone keyboards.** At `compositionend`, the field's text is compared with the text drawn. Text added at the caret is one `Insert`. Any other change replaces the smallest range it changed: `Caret(To(end))`, one `Backspace` per grapheme cluster, then one `Insert`, all on the revision drawn. Gboard and iOS prediction recompose a committed word when the caret enters it, and this keeps the word from being inserted twice. It is refused while an edit is in flight, since the caret's place is absolute: the recomposition is lost rather than text the person has not seen being deleted.
-- **Enter in a field** answers only a screen marked OK (MUI-052), and does nothing elsewhere. A host marks OK only where its first enabled choice is the screen's answer, never on a delete, power or drain screen. `enterkeyhint` is `go` on such a screen, else `done`.
+- **Enter in a field** answers only a screen marked OK (MUI-052), with its first choice, only if enabled, and does nothing elsewhere, as at the start of this section. `web` (branch `rtl-fixes`) still takes the first enabled choice: taking the first choice only is a follow-up. `enterkeyhint` is `go` on such a screen, else `done`.
 - **Holding.** Every intent other than an edit, a paste or a press is held while an edit is in flight, as section 4 says, which is stricter than the TUI. Ctrl+C copies the value as drawn, so a pasted escape comes back as its text.
 - **Consoles.** A product console's engine is the host of its entries: `manyui-app` passes entry edits to `Engine::on_intent`.
 
@@ -156,7 +164,7 @@ A document without a text entry encodes byte-identically.
 
 A form is a screen with several `TextEntry`s, perhaps other controls, and OK (MUI-052). This adds nothing to the model:
 - Tab goes through the entries in document order;
-- OK gives `RasterOutcome::Confirm` (or `Select` when the screen has choices), and the host reads its own values;
+- OK, and Enter in a field, give `RasterOutcome::Confirm` (or, when the screen has choices, the `Select` of its first choice if enabled, else nothing: section 5), and the host reads its own values;
 - the host checks each field and sets its `error`, then puts the focus on the first field in error with `replace_document_focused`.
 
 ## 8. Order
