@@ -5,7 +5,7 @@ SPDX-License-Identifier: MIT
 
 # Desktop adopter needs (MailClient)
 
-Status: approved draft (the owner, 2026-12-25), not implemented. It records the owner's decisions of 2026-12-25 below, reviewed by MailClient, DesktopApp, Installer, ClusterConsole and KmsConsole. Requirements MUI-058 to MUI-065; the subjects under study (§2.9) are not approved.
+Status: approved draft (the owner, 2026-12-25), not implemented. It records the owner's decisions of 2026-12-25 below, reviewed by MailClient, DesktopApp, Installer, ClusterConsole and KmsConsole. Requirements MUI-058 to MUI-065; the subjects under study (§2.9) are not approved. A draft amendment for MailClient's compose window (§5, 2026-12-31: MUI-059 stage 1, height, focus shortcuts, Primary+Enter) is not approved.
 
 Fold in MailClient's review (2026-12-25): its answers to questions 1, 2 and 4, its three blocking points (thumbnails in cells, bare-letter shortcuts, swipe gestures) and its smaller points are folded in below.
 
@@ -157,6 +157,8 @@ Document::with_thumbnail(widget, item, column, Thumbnail) // a cell of a tree or
 
 A mail is written in more than one line. A text area is MUI-048 with line breaks.
 
+*Draft amendment (§5, not approved): a stage 1 without selection, undo and marks (§5.1), the area's height (§5.2), and TA-23 amended with TA-23a (§5.4).*
+
 ```rust
 Widget::TextArea {
     id: String,
@@ -192,6 +194,7 @@ enum MarkKind { Spelling, Grammar, Other } // #[non_exhaustive]
 - **TA-21 (M).** When Up, Down, Page Up or Page Down is pressed, or Home or End (which go to the start and end of the visual line), the renderer shall compute the new offset from its own layout of the frame on screen and send `Caret(To(n))`, which stays revision-bound and held while edits are in flight. Primary+Home and Primary+End send the relative `Home` and `End` (start and end of the value).
 - **TA-22 (M).** While a text area has the focus, Enter shall insert a line break, and Tab and Shift+Tab shall move the focus out of it, so that the keyboard is never trapped (WCAG 2.1.2). Tab never inserts a character. While an input method is composing, Enter commits the composition and inserts no line break (TA-53).
 - **TA-23 (S).** On the desktop and the web, Primary+Enter should be the screen's OK (MUI-052) while a text area has the focus. **(M)** In the TUI, OK is reached by leaving the area with Tab; Escape stays Back, and Ctrl+C is never trapped or held (Installer's review).
+  *Amendment proposed in §5.4: M on the desktop, the same act as OK under the MUI-052 amendment of 2026-12-31.*
 - **TA-24 (M).** A `TextArea` shall have a selection, held by the host as an `anchor` beside the caret. Shift with a caret key gives relative moves that extend it, which compose like the other relative edits (MUI-048 §4); a selection made with the pointer is absolute, like `Caret(To(n))`, and revision-bound. An `Insert` replaces the selection, and Backspace or Delete removes it. A `TextEntry` gets a selection only when its document opts in; without it, MUI-048 is unchanged (proposed by MailClient, accepted by Installer).
 - **TA-25 (M).** A `TextArea` shall have undo and redo as edits (`TextEdit::Undo`, `Redo`) under MUI-048's rules: relative, composed in key order, one answer each, other intents held while they are in flight. The history is the host's (proposed by MailClient, accepted by Installer).
 
@@ -270,7 +273,7 @@ struct CommandIntent { screen_id, revision, widget, item, command }
 - **IA-04 (M).** A command shall be an intent and never an operation (MUI-004). A destructive command shall be confirmed by the host on a screen naming the exact object (MUI-007, MUI-031, MUI-042). The `destructive` flag only lets a renderer set the command apart; it is never a check.
 - **IA-05 (M).** Untrusted text shall never become a command (MUI-043), and a command's label shall be canonical.
 
-**Shortcuts.**
+**Shortcuts.** *Draft amendment (§5.3, not approved): focus shortcuts, IA-18 to IA-18h.*
 - **IA-10 (M).** A host shall be able to give a shortcut to an item command and to a choice marked as an action. Shortcuts are configured by the host: it reads the person's settings and writes them into the document. No renderer stores or changes a shortcut.
 - **IA-11 (M).** The core shall refuse a shortcut that the gate or text editing uses (`DocumentError::ReservedShortcut`, `shortcut.reserved`): Tab, Enter, Escape, Space, Backspace, the arrows, Page Up and Down, Home and End, with or without modifiers; Primary with C, V, X, A or Z; F10 with Shift, and the Menu key; `s` and `S` on a screen holding a table, since they sort it (MUI-022); and the printable fallbacks a decoder offers for scrolling. A shortcut never overrides the gate's navigation keys (MUI-022).
 - **IA-12 (M).** The core shall refuse two commands or actions of one screen with the same shortcut (`shortcut.duplicate`).
@@ -542,3 +545,90 @@ Proposed order, each stage on a branch, with Installer's review for anything in 
 13. **DesktopApp:** where `wgpu`'s present returns no result, is "present returned" the right point for `presented`, as `Ok` from `softbuffer` is today? *Answered: yes, with Fifo, a frame latency of 1, and no present of a lost or outdated surface (GP-04).*
 14. **DesktopApp:** `winit` does not report dropped files on Wayland at the version pinned, to be confirmed. If so, `manyui-desktop` handles the Wayland data device itself, as it does `tablet-v2`. **ClusterConsole:** `File` objects passed to the host for a drop on the web? *DesktopApp's answer: confirmed for 0.30.13; plan in MW-10a, batching in MW-10b, position optional.* *ClusterConsole's answer: yes, `File` objects to `onFileDrop`, never read (MW-16).*
 15. **The owner:** which machine, with a real GPU and a Wayland session, is the reference for MUI-064's measurement (GP-06)? It is named here by its role. *The owner's answer (2026-12-25): the development machine.*
+
+## 5. Draft amendment: MailClient's compose window (2026-12-31)
+
+Status: **draft, not approved**, for the owner's decision and Installer's review. Requirements TA-23a, TA-58 to TA-63 and IA-18 to IA-18h; TA-23 amended (§5.4). Nothing above is changed until the owner approves.
+
+MailClient, adopting ManyUI-rs, asked (2026-12-31) for three things, which the owner wants met in ManyUI-rs rather than worked around in the application: a multiline field to write a reply, a key that focuses a field (Primary+F to the search entry), and Primary+Enter to send. Each is partly covered by an approved draft: MUI-059 (§2.2), MUI-061 (§2.4) and MUI-068 ([modified keys](modified-keys-menu.md)). This section scopes a first stage of MUI-059, makes its height precise, adds focus shortcuts to MUI-061 and settles Primary+Enter.
+
+### 5.1 MUI-059 in two stages
+
+MailClient's first step needs neither a selection nor spelling marks. They are the larger part of MUI-059's work in every renderer: a pointer drag and Shift moves composing with relative edits (TA-24), the history's edits (TA-25), and marks drawn in three forms with text runs split for AccessKit (TA-41 to TA-47). A text area without them lets MailClient drop its workaround now.
+
+- **TA-58 (M).** MUI-059 shall be delivered in two stages. Stage 1 shall implement the requirements marked stage 1 below in core and JSON, `manyui-cli`, `manyui-tui` (and `webterminal` through it), `manyui-raster` and `manyui-desktop`; `web` comes later, with TA-57. The requirements deferred to stage 2 shall stay **M** for MUI-059 as a whole: MUI-059 is implemented only once stage 2 is, and its line in the specification says "stage 1" until then. **Decision for the owner** (§5.5, question 1).
+
+| | Stage 1 | Stage 2 |
+|---|---|---|
+| Model | TA-01 to TA-04 | |
+| Line breaks and limits | TA-10, TA-10a, TA-11, TA-12, TA-13 | |
+| Caret and keys | TA-20, TA-21, TA-22, TA-23 as amended and TA-23a (§5.4), TA-60 | TA-24 selection, with a text entry's opt-in selection; TA-25 undo and redo |
+| Clipboard | TA-30; TA-31's copy of the whole value | TA-31's copy of a selection, and Primary+X |
+| Marks | the `marks` field, checked by the core (TA-40), refused by renderers (TA-59) | TA-41 to TA-47 |
+| Renderers | TA-50 to TA-56, without what draws marks or a selection; TA-61 to TA-63 | TA-43's list of marks; TA-57 with `web` |
+
+- **TA-59 (M).** Stage 1 shall fix the type and JSON of MUI-059, so that stage 2 breaks no host's struct literal and no document. `Widget::TextArea` shall keep `marks`, and `manyui-core` shall check them as TA-40 says; until stage 2, a renderer shall refuse a text area whose `marks` is not empty with CR-02's explicit error, never drawing it without its marks. The selection's anchor (TA-24) shall be in the type from stage 1, `anchor: u32`, equal to `caret` when nothing is selected: until stage 2, `manyui-core` shall refuse an `anchor` other than `caret` (`AreaProblem::Selection`, `area.selection`), and JSON shall write `anchor` only when it differs from `caret`. `value` shall take the type TA-56 chooses (`Arc<str>`) from stage 1 too. (Installer, §5.5, question 5.)
+- **TA-60 (M).** In stage 1, the keys of the deferred features shall give nothing and stay reserved (IA-11, MK-10, MK-18), so that stage 2 moves no key: Shift with a caret key, Primary+A, Primary+Z, Primary+Y, Primary+Shift+Z, and Primary+X (TA-31 already makes it do nothing without a selection). A pointer press shall set the caret only (`Caret(To(n))`, revision-bound), and a drag does no more than its press.
+
+**Per renderer, stage 1.**
+- **Core and JSON:** the widget, the LF rule and the insert checks (TA-10 to TA-13), the limits and their codes (CR-05), the mark and anchor checks (TA-40, TA-59), `check_entry_intent` naming a text area, the `text_area` type with `anchor` when it differs from `caret`. A document without a text area keeps every byte (CR-01, CR-07).
+- **`manyui-cli`:** TA-50: the label, the value's lines indented under it, the error as a `Warning`. Line mode cannot edit. With no marks in stage 1, TA-43 lists nothing.
+- **`manyui-tui`:** TA-51's editing, wrapping and real cursor; TA-21 from its own wrapping; Enter a line break, Tab leaving the area (TA-22); OK by Tab, as TA-23 says for the TUI (§5.4); the height and scrolling of TA-61 and TA-62. Ctrl+C stays Interrupt (SC-07), so TA-31's copy is not on Ctrl+C there; a paste arrives as the terminal's bracketed paste, normalised and split as TA-11 and TA-13 say.
+- **`manyui-raster`:** TA-52's wrapping, scrolling, caret and focus ring, TA-54's reshaping of changed lines only, TA-61's height, and goldens. KMS draws no text area for now (TA-10a), so stage 1 is for the desktop platform, with goldens shared.
+- **`manyui-desktop`:** input methods (TA-53); an AccessKit `MultilineTextInput` with its value and caret; TA-30 and TA-31 on Primary+V and Primary+C through the platform's clipboard; Primary+Enter as OK (TA-23, **M**, §5.4). TA-44's text runs split at marks wait for stage 2.
+- **`web`:** later, stage 1's requirements with TA-57, on ClusterConsole's MUI-048 web stage.
+
+### 5.2 Height
+
+TA-52 says that `manyui-raster` chooses the box's height from the space available, at least three lines, and scrolls to keep the caret visible with one line of margin. Neither MUI-059 nor MUI-070 (layout regions) says which space that is, and nothing says it for `manyui-tui`. MailClient's reply body should take the rest of its region, as a mail client's compose window does.
+
+- **TA-61 (M).** When a renderer lays out the region (MUI-070) that holds a text area, or the body of a document without regions, it shall give the text area the height left once every other widget of that region or body has its own height: at least three lines, or `max_lines` lines when that is under three, and never more than `max_lines` lines. Two or more text areas in one region or body share the height left equally. When the region or body cannot hold its other widgets and three lines of the area, the area keeps three lines and the region or body scrolls, or pages in `manyui-tui` (MUI-021), as today. The footer holds no text area (TA-04) and is not counted. Line mode has no height: it prints every line of the value (TA-50).
+- **TA-62 (M).** Every renderer that edits a text area shall scroll it vertically to keep the caret's line in view, with one line of margin where the area is more than three lines high: TA-52's rule, made a rule of `manyui-tui` too. The scroll position shall be renderer state, like a split's position (LR-26): nothing reaches the host, and a new revision keeps the position unless the caret would leave the view.
+- **TA-63 (M).** The height shall stay a renderer rule. A document shall carry no height, no count of lines to show and no weight for a text area. This does not conflict with "no layout in documents": the document says nothing new, and each renderer decides from its own room, as it arranges regions (LR-01). The one bound a document gives is `max_lines`, a limit of content that already exists (TA-12). Should a host need a short area in a large form, the smallest acceptable addition would be a semantic size, such as short or fill, which text renderers ignore; it is not proposed here (§5.5, question 2).
+
+### 5.3 MUI-061: focus shortcuts
+
+Today `with_shortcut` binds a key only to a choice marked as an action (IA-10, MK-02), and `Surface::show_focused` focuses only a choice. MailClient reaches Primary+F with an extra button and `Surface::access_action("widget:search", AccessAction::Focus)`: an action the screen does not need, a round trip through the host, and a call that exists on the desktop only. MUI-068 lists Primary+F as search among FileManager's shortcuts (§7a) with no way to bind it to a field.
+
+```rust
+// A document mark by widget ID, absent when empty (CR-07):
+Document::with_focus_shortcut(widget: &str, shortcut: Shortcut) -> Result<Self, DocumentError>
+Document::focus_shortcut(widget: &str) -> Option<Shortcut>
+Document::focus_shortcuts() -> &[(String, Shortcut)]
+```
+
+- **IA-18 (M).** A host shall be able to give a shortcut to a `TextEntry`, `TextArea`, `Tree`, `Table` or `Tiles` of the body, as a document mark by widget ID, so that pressing it moves the focus to that widget. A widget has at most one focus shortcut. The method, `Document::with_focus_shortcut(widget, Shortcut)`, has the shape of `with_shortcut`, which is unchanged with its JSON `shortcuts` by choice ID, so that a widget ID is never read as a choice ID and CR-01 holds.
+- **IA-18a (M).** `manyui-core` shall refuse (`DocumentError::InvalidShortcut`, `ShortcutProblem::Target`, `shortcut.target`): an ID that names no widget of the document; a widget of another kind (text, image, separator, drawing, instrument, secret entry, the choices); a widget of the footer; and a widget that already has a focus shortcut. Every check of a shortcut shall apply as for actions: IA-11 and MK-10 (`shortcut.reserved`), MK-07 and MK-08 (`shortcut.key`, `shortcut.case`), IA-12 across the screen's actions, item commands, standard commands and focus shortcuts (`shortcut.duplicate`), MK-04 in a private view and MK-05 with a `SecretEntry` (`shortcut.secret-entry`).
+- **IA-18b (M).** A focus shortcut shall have Primary or Alt, or be a function key, so that it acts while a text entry or text area has the focus (IA-14, MK-17) and needs no bare-letter rule (IA-13). The core refuses another key (`ShortcutProblem::FocusKey`, `shortcut.focus-key`).
+- **IA-18c (M).** When a focus shortcut is pressed, the renderer shall move its focus to the widget as Tab reaching it does, and shall give no intent of its own: it does not answer the screen, activates nothing, and gives only the select that the focus reaching a row already gives (MUI-029, LR-22). The move is renderer-local and revision-bound like a pointer's focus: computed against the document of the presented frame (MUI-029), never a newer one. When that frame does not show the widget whole (scrolled away, or in a collapsed region), the renderer shall reveal it first (LR-20), and keys act on it only once a frame has shown it. On a disabled widget, or the widget that already has the focus, the key does nothing.
+- **IA-18d (M).** MK-03 shall apply: only on the presented frame, never on auto-repeat or a key of an input method's composition, Interrupt never held. While edits are in flight, the move itself is not held, as Tab's is not (MUI-048 §4 holds a focus move only when it is an intent), so that the characters typed after it go to the widget it reached, in key order; the select it may give is an intent and is held (§5.5, question 5).
+- **IA-18e (M).** Focus shortcuts shall be part of the core's one binding rule (MK-16a): `ShortcutBindings` gains them, for the whole screen, and they act in a text entry or text area like an action's key that acts there (MK-16, MK-17), so that `manyui-tui`, `manyui-raster` and `manyui-desktop` cannot disagree.
+- **IA-18f (M).** MK-12 shall apply: a renderer that cannot receive the key shows no hint (IA-16) and never decodes it from an ambiguous input. The widget stays reachable without it, by Tab, and by F6 across regions (LR-18). Primary+F is received by `manyui-tui` without a keyboard protocol (MK-13).
+- **IA-18g (M).** Renderers shall show a receivable focus shortcut beside the widget's label, in the platform's form with modifier names from `Labels` (IA-17, MK-19): « Search (Ctrl+F) », « Search (⌘F) ». Line mode, which has no focus, does not show it.
+- **IA-18h (M).** `manyui-desktop` shall set AccessKit's `keyboard_shortcut` on the target widget's node, in the platform's form (MK-21), and `web` shall set `aria-keyshortcuts` on its element. Until the atspi-probe shows that the shortcut reaches Orca, MK-22's description applies to the widget ("Search, Ctrl+F").
+
+**JSON.** A top-level `focus_shortcuts` object by widget ID, `{"search": {"key": "f", "primary": true}}`, absent when empty. An older decoder refuses a document that has it (`deny_unknown_fields`).
+
+**Alternatives.** Widening `with_shortcut` to widgets would put choice IDs and widget IDs in one map; `Surface::access_action` stays desktop-only and goes through the host; a host-side focus intent would cost a revision per key. None is proposed.
+
+### 5.4 Primary+Enter
+
+TA-23 (S) already says that Primary+Enter is the screen's OK (MUI-052) while a text area has the focus, on the desktop and the web. With `with_ok()` and Send as the screen's first choice, that covers "send" without a new key. The MUI-052 amendment of 2026-12-31 (Enter in a field answers only a screen marked OK, with its first choice only if it is enabled and not an action; work in progress) makes one thing explicit: OK never takes an action (CA-03). So Send must be the first choice, enabled, and not marked as an action. `manyui-raster` then draws it as a list row, not a button (MUI-051).
+
+- **TA-23 (amended).** While a text area has the focus, Primary+Enter shall be the screen's OK (MUI-052), the same act as OK and as Enter in a text entry: on a screen marked OK, its first choice when that is enabled and not an action (CA-03), the `confirm` outcome on a screen without choices, and nothing otherwise; on a screen not marked OK, nothing, and no line break. It keeps every guard of OK: held while edits are in flight (MUI-048 §4), never while an input method composes or on auto-repeat, and a target not drawn whole or moved by a revision shown first (KG-08a, KG-08d). It shall be **M** in `manyui-raster` and `manyui-desktop`, and in `web` once it draws text areas. In `manyui-tui` it is not received without a keyboard protocol (MK-12): a terminal sends Ctrl+Enter as Enter or as a line feed, which the area takes as a line break, never as OK, so OK is reached by leaving the area with Tab (**M**, as before); with the kitty protocol (MK-15), `manyui-tui` could (**C**) receive it as OK. Escape stays Back, and Ctrl+C is never trapped or held.
+- **TA-23a (M).** While a text entry has the focus on a screen marked OK, Primary+Enter shall do what Enter does there, so that one key sends from the subject field as from the message body. Elsewhere it does nothing. The guards of TA-23 apply; in `manyui-tui`, where it arrives as Enter, it is Enter.
+
+**Not proposed: `ShortcutKey::Enter`.** It would be MK-07c (C): `Enter` accepted only with `primary` and no other modifier, only on an action (IA-10), acting from anywhere on the screen, a text area included; IA-11 would free Primary+Enter for that, and the core would refuse it on a screen marked OK, so that one key never has two meanings. It would let Send be an action drawn as a button. It costs an IA-11 change, a new key in every decoder, a hint hidden in the TUI without the kitty protocol, and a second way to answer a screen beside OK. **Recommendation:** TA-23 as amended and TA-23a now; MK-07c only if MailClient needs Send drawn as a button. **Decision for the owner** (§5.5, question 4).
+
+### 5.5 Questions
+
+**For the owner**
+
+1. **Stage 1 deferral.** May MUI-059 ship stage 1 without selection (TA-24), undo and redo (TA-25) and marks (TA-41 to TA-47), these staying **M** for MUI-059, which is not implemented until stage 2 (TA-58)? *Recommended: yes, with the type and JSON fixed in stage 1 (TA-59) and the deferred keys giving nothing (TA-60).*
+2. **Height.** Is a renderer rule, with no document field, right: the area takes the height left in its region or the body, at least three lines, at most `max_lines`, scrolled to keep the caret in view (TA-61 to TA-63)? *Recommended: yes; a semantic size (short or fill) only if a host asks for a short area later.*
+3. **Focus shortcut API.** `Document::with_focus_shortcut(widget, Shortcut)` beside `with_shortcut`, JSON `focus_shortcuts`, on a text entry, text area, tree, table or tiles of the body, with Primary, Alt or a function key only (IA-18 to IA-18h)? *Recommended: yes.*
+4. **Primary+Enter.** TA-23 promoted to **M** on the desktop, and TA-23a for a text entry on a screen marked OK, with no `ShortcutKey::Enter` now? Send is then the first choice and not an action, drawn as a row in `manyui-raster`. *Recommended: yes; MK-07c only if MailClient asks for a Send button.*
+
+**For Installer**
+
+5. TA-59: `anchor` and the shared value fixed in the type from stage 1; IA-18d: a focus shortcut's move not held while edits are in flight, its select held. Is that MK-03's reading you want?
