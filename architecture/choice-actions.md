@@ -18,12 +18,12 @@ The cause: `Choice { id, label, enabled }` does not say whether a choice is an *
 
 Options and actions drawn as list rows are radio rows. The list's cursor is the first enabled choice by default, so a dot on it where nothing acts on it read as the current option.
 
-- **CA-01 (M).** `manyui-raster` shall draw a dot in the ring of the list's cursor whenever Enter or OK would act on it: while the list has the focus, for options and actions alike; and, for an option that OK or Enter in a field would take ([text entry §5](text-entry.md)), while OK, or a text entry on a screen marked OK, has the focus.
+- **CA-01 (M).** `manyui-raster` shall draw a dot in the ring of the list's cursor whenever Enter or OK would act on it: while the list has the focus, for options and actions alike; and, for an option that OK or Enter in a field would take ([text entry §5](text-entry.md)), while OK, or a text entry or a text area on a screen marked OK (TA-23, TA-23a), has the focus.
 - **CA-02 (M).** Where nothing acts on the cursor, `manyui-raster` shall draw every ring of the list empty, and its accessibility tree shall select no row: while Back or a tree, table or tiles has the focus, and, for an action drawn as a row, whenever its list does not have the focus.
 - **CA-03 (M).** OK and Enter in a text entry shall never act on an action: an action acts only from its own list, or as a button.
 - **CA-04 (M).** A button (an action drawn as one) shall keep its own rule: filled and ringed while focused, never a radio mark.
 
-The full rule, with the first frame of a screen and the reveal before acting, is in [the KMS graphical renderer](kms-graphical-renderer.md), section 6.4 (KG-06 to KG-08d). A cursor a revision moved is not acted on, nor marked, until a press confirms it (KG-08d).
+The full rule, with the first frame of a screen and the reveal before acting, is in [the KMS graphical renderer](kms-graphical-renderer.md), section 6.4 (KG-06 to KG-08d). A cursor a revision moved is not acted on, nor marked, until a press confirms it (KG-08d). A cursor nobody chose, neither the person nor the host, is not such a move for OK, Enter in a text entry and Primary+Enter when nothing answered before the revision: on a screen marked OK, while a text entry, a text area or OK has the focus, a revision that changes the screen's choices places it on the new first enabled choice, and the first of these presses takes it at once; when a choice already answered and a revision puts another first, it is shown first (KG-08e, the owner, 2027-01-01).
 
 ## Model
 
